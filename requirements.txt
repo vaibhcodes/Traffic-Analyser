@@ -1,0 +1,27 @@
+# Core runtime (required)
+opencv-python>=4.9.0
+ultralytics>=8.3.0
+numpy>=1.26.0
+PyYAML>=6.0.1
+Pillow>=10.0.0
+pandas>=2.1.0
+scipy>=1.11.0
+fastapi>=0.110.0
+uvicorn>=0.27.0
+pydantic>=2.6.0
+python-multipart>=0.0.9
+
+# Optional tracker enhancement (BoT-SORT / ByteTrack linear assignment speedup)
+# lapx>=0.5.5
+
+# OCR engines (install at least one for live text recognition)
+# Note: PaddlePaddle officially supports Python 3.9–3.12 on Windows/Linux (Kaggle uses 3.11/3.12/3.13).
+# For custom PP-OCRv5 mobile inference:
+# paddlepaddle>=3.0.0
+# paddleocr>=3.0.0
+#
+# Alternative pure-PyTorch OCR fallback:
+# easyocr>=1.7.1
+
+# Testing
+pytest>=8.0.0

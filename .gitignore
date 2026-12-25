@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# Large media & datasets
+assets/*.mp4
+assets/*.avi
+assets/*.mov
+datasets/
+*.zip
+*.tar.gz
+
+# Model weights
+models/*.pt
+models/*.onnx
+models/*.pdparams
+models/*.pdmodel
+models/indian_plate_rec/
+*.pt
+
+# Generated outputs (keep dashboard preview image)
+outputs/*
+!outputs/dashboard_preview.jpg
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log

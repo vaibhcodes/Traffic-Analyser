@@ -1,0 +1,65 @@
+# Indian ANPR Control Center Configuration
+
+project:
+  name: "Indian ANPR Control Center"
+  country: "IN"
+  engine_label: "CUSTOM INDIAN OCR"
+
+models:
+  # Full-frame vehicle detector (COCO classes: car, motorcycle, bus, truck)
+  vehicle_model: "yolo11n.pt"
+  vehicle_classes: [2, 3, 5, 7]
+  vehicle_conf: 0.35
+  vehicle_iou: 0.45
+
+  # Custom license plate detector (optional).
+  # If missing, the pipeline falls back to the built-in morphological Indian plate localizer.
+  plate_model: "models/indian_plate_yolo.pt"
+  plate_conf: 0.30
+  plate_min_width: 48
+  plate_min_height: 16
+
+  # Custom fine-tuned PaddleOCR PP-OCRv5 mobile recognition model directory
+  # (contains inference.json / inference.pdiparams / inference.yml)
+  ocr_backend: "auto"  # auto | paddleocr | easyocr | none
+  paddle_rec_model_dir: "models/indian_plate_rec"
+  paddle_lang: "en"
+  use_gpu: false
+
+tracking:
+  tracker_cfg: "botsort.yaml"
+  persist: true
+
+monitoring_zone:
+  # Normalized rectangle [x1, y1, x2, y2] in [0.0, 1.0] relative to frame size.
+  # Covers the near-camera road band where CCTV plates are largest and clearest.
+  enabled: true
+  rect: [0.01, 0.67, 0.99, 0.97]
+  min_vehicle_overlap: 0.15
+
+preprocessing:
+  target_height: 64
+  apply_clahe: true
+  apply_denoise: true
+  apply_sharpen: true
+  split_two_line: true
+  two_line_aspect_ratio: 0.58  # height / width threshold for stacked Indian plates
+
+voting:
+  min_reads_to_lock: 3
+  lock_confidence: 0.85
+  min_ocr_confidence: 0.35
+  valid_format_bonus: 0.15
+  missing_frames_to_close: 18
+  max_history_per_track: 25
+  max_recent_items: 8
+
+dashboard:
+  width: 1920
+  height: 1080
+  sidebar_width: 480
+  draw_all_vehicles: true
+  show_track_id: false
+  save_crops_dir: "outputs/crops"
+  save_log_csv: "outputs/detections.csv"
+  save_log_json: "outputs/detections.json"
