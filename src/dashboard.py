@@ -34,6 +34,20 @@ TEXT_WHITE = (242, 244, 248)
 TEXT_MUTED = (155, 160, 170)
 IND_BLUE = (180, 75, 15)
 
+VEHICLE_TAG_COLORS: dict[str, tuple[int, int, int]] = {
+    "AUTO": (40, 190, 240),     # Auto-rickshaw (amber/yellow-green accent)
+    "TEMPO": (60, 160, 235),
+    "LCV": (185, 130, 50),
+    "MINIBUS": (210, 115, 70),
+    "VAN": (195, 150, 60),
+    "BIKE": (140, 195, 65),
+    "CYCLE": (130, 185, 110),
+    "BUS": (200, 110, 160),
+    "TRUCK": (165, 105, 210),
+    "CAR": (220, 145, 45),
+    "OTHER": (120, 120, 130),
+}
+
 
 @dataclass
 class RecentDetectionItem:
@@ -44,6 +58,7 @@ class RecentDetectionItem:
     confidence: float
     success: bool
     plate_category: str
+    is_valid_indian: bool = False
     crop: np.ndarray | None = None
 
 
@@ -114,6 +129,7 @@ class ANPRDashboardRenderer:
         self.recent: deque[RecentDetectionItem] = deque(maxlen=max_recent_items)
 
         self.plates_read_count = 0
+        self.review_count = 0
         self.no_read_count = 0
         self.total_events = 0
 
@@ -128,11 +144,13 @@ class ANPRDashboardRenderer:
         self.spot_status: str = "IDLE"
         self.spot_vehicle: str = "VEHICLE"
         self.spot_category: str = "PRIVATE"
+        self.spot_is_valid_indian: bool = False
 
     def record_closed_track(self, st: TrackState, elapsed_sec: float) -> None:
         ts = _format_timer(elapsed_sec)
         self.total_events += 1
-        if st.status == "LOCKED" and st.voted_text:
+        is_valid = st.status == "LOCKED" and st.format_type != "UNKNOWN" and bool(st.voted_text)
+        if is_valid:
             self.plates_read_count += 1
             item = RecentDetectionItem(
                 track_id=st.track_id,
@@ -142,6 +160,20 @@ class ANPRDashboardRenderer:
                 confidence=st.voted_confidence,
                 success=True,
                 plate_category=st.plate_category,
+                is_valid_indian=True,
+                crop=st.best_crop.copy() if st.best_crop is not None else None,
+            )
+        elif st.status == "REVIEW":
+            self.review_count += 1
+            item = RecentDetectionItem(
+                track_id=st.track_id,
+                plate_text=st.voted_text or "REVIEW",
+                vehicle_type=st.vehicle_type,
+                timestamp_str=ts,
+                confidence=st.voted_confidence,
+                success=False,
+                plate_category=st.plate_category,
+                is_valid_indian=False,
                 crop=st.best_crop.copy() if st.best_crop is not None else None,
             )
         else:
@@ -154,6 +186,7 @@ class ANPRDashboardRenderer:
                 confidence=0.0,
                 success=False,
                 plate_category=st.plate_category,
+                is_valid_indian=False,
                 crop=st.best_crop.copy() if st.best_crop is not None else None,
             )
         self.recent.appendleft(item)
@@ -164,6 +197,7 @@ class ANPRDashboardRenderer:
         self.spot_vehicle = st.vehicle_type
         self.spot_status = st.status
         self.spot_category = st.plate_category
+        self.spot_is_valid_indian = st.status == "LOCKED" and st.format_type != "UNKNOWN"
         self.spot_reads = len(st.observations)
         self.spot_frame_text = st.best_frame_text or st.voted_text
         self.spot_frame_conf = st.best_frame_conf or st.voted_confidence
@@ -182,6 +216,7 @@ class ANPRDashboardRenderer:
         elapsed_sec: float,
         draw_all_vehicles: bool = True,
         show_track_id: bool = False,
+        is_live: bool = False,
     ) -> np.ndarray:
         canvas = np.full((self.height, self.width, 3), BG_DARK, dtype=np.uint8)
 
@@ -200,7 +235,8 @@ class ANPRDashboardRenderer:
             lbl = f"{v.label} #{v.track_id}" if show_track_id else v.label
             (tw, th), _ = cv2.getTextSize(lbl, cv2.FONT_HERSHEY_SIMPLEX, 0.55, 2)
             ly1 = max(0, y1 - th - 10)
-            cv2.rectangle(annotated, (x1, ly1), (x1 + tw + 12, ly1 + th + 10), (220, 145, 45), -1)
+            tag_color = VEHICLE_TAG_COLORS.get(v.label, (220, 145, 45))
+            cv2.rectangle(annotated, (x1, ly1), (x1 + tw + 12, ly1 + th + 10), tag_color, -1)
             cv2.putText(
                 annotated,
                 lbl,
@@ -249,9 +285,10 @@ class ANPRDashboardRenderer:
         canvas[oy : oy + nh, ox : ox + nw] = resized
 
         # Subtle title watermark on video top-left
+        feed_label = "INDIAN ANPR  |  LIVE STREAM" if is_live else "INDIAN ANPR  |  FILE PLAYBACK"
         cv2.putText(
             canvas,
-            "INDIAN ANPR  |  LIVE FEED",
+            feed_label,
             (22, 42),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.85,
@@ -264,7 +301,7 @@ class ANPRDashboardRenderer:
         sx = self.video_width
         sw = self.sidebar_width
         cv2.line(canvas, (sx, 0), (sx, self.height), CARD_BORDER, 2)
-        self._draw_sidebar(canvas, sx, sw, in_zone_count, elapsed_sec)
+        self._draw_sidebar(canvas, sx, sw, in_zone_count, elapsed_sec, is_live=is_live)
         return canvas
 
     def _draw_sidebar(
@@ -274,6 +311,8 @@ class ANPRDashboardRenderer:
         sw: int,
         in_zone_count: int,
         elapsed_sec: float,
+        *,
+        is_live: bool = False,
     ) -> None:
         pad = 22
         x1 = sx + pad
@@ -286,18 +325,23 @@ class ANPRDashboardRenderer:
         cv2.putText(canvas, "ANPR  CONTROL CENTER", (x1 + 60, 46), cv2.FONT_HERSHEY_SIMPLEX, 0.72, TEXT_WHITE, 2, cv2.LINE_AA)
         cv2.putText(canvas, "Indian Number Plate Recognition", (x1 + 60, 68), cv2.FONT_HERSHEY_SIMPLEX, 0.44, TEXT_MUTED, 1, cv2.LINE_AA)
 
-        # LIVE pill & timer
-        _draw_rounded_rect(canvas, (x2 - 86, 20), (x2, 46), (38, 28, 78), -1, radius=12)
-        cv2.circle(canvas, (x2 - 68, 33), 5, RED, -1)
-        cv2.putText(canvas, "LIVE", (x2 - 56, 38), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (140, 140, 255), 2, cv2.LINE_AA)
+        # Source pill (LIVE only for live sources!) & timer
+        if is_live:
+            _draw_rounded_rect(canvas, (x2 - 86, 20), (x2, 46), (38, 28, 78), -1, radius=12)
+            cv2.circle(canvas, (x2 - 68, 33), 5, RED, -1)
+            cv2.putText(canvas, "LIVE", (x2 - 56, 38), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (140, 140, 255), 2, cv2.LINE_AA)
+        else:
+            _draw_rounded_rect(canvas, (x2 - 86, 20), (x2, 46), (42, 46, 54), -1, radius=12)
+            cv2.putText(canvas, "FILE", (x2 - 62, 38), cv2.FONT_HERSHEY_SIMPLEX, 0.48, TEXT_MUTED, 2, cv2.LINE_AA)
         cv2.putText(canvas, _format_timer(elapsed_sec), (x2 - 66, 70), cv2.FONT_HERSHEY_SIMPLEX, 0.65, TEXT_WHITE, 2, cv2.LINE_AA)
 
-        # 3 KPI Cards
+        # 4 KPI Cards (READ / REVIEW / NO READ / IN ZONE)
         ky1, ky2 = 92, 178
-        gap = 12
-        kw = (cw - 2 * gap) // 3
+        gap = 8
+        kw = (cw - 3 * gap) // 4
         kpis = [
-            ("PLATES READ", str(self.plates_read_count), GREEN),
+            ("READ", str(self.plates_read_count), GREEN),
+            ("REVIEW", str(self.review_count), YELLOW),
             ("NO READ", str(self.no_read_count), RED),
             ("IN ZONE", str(in_zone_count), BLUE),
         ]
@@ -306,9 +350,9 @@ class ANPRDashboardRenderer:
             kx2 = kx1 + kw
             _draw_rounded_rect(canvas, (kx1, ky1), (kx2, ky2), CARD_BG, -1, radius=10)
             _draw_rounded_rect(canvas, (kx1, ky1), (kx2, ky2), CARD_BORDER, 1, radius=10)
-            cv2.putText(canvas, label, (kx1 + 12, ky1 + 26), cv2.FONT_HERSHEY_SIMPLEX, 0.42, TEXT_MUTED, 1, cv2.LINE_AA)
-            cv2.line(canvas, (kx1 + 12, ky1 + 42), (kx1 + 12, ky1 + 72), color, 3)
-            cv2.putText(canvas, value, (kx1 + 24, ky1 + 70), cv2.FONT_HERSHEY_SIMPLEX, 1.05, TEXT_WHITE, 2, cv2.LINE_AA)
+            cv2.putText(canvas, label, (kx1 + 8, ky1 + 26), cv2.FONT_HERSHEY_SIMPLEX, 0.36, TEXT_MUTED, 1, cv2.LINE_AA)
+            cv2.line(canvas, (kx1 + 10, ky1 + 42), (kx1 + 10, ky1 + 72), color, 3)
+            cv2.putText(canvas, value, (kx1 + 20, ky1 + 70), cv2.FONT_HERSHEY_SIMPLEX, 0.92, TEXT_WHITE, 2, cv2.LINE_AA)
 
         # PLATE CAPTURE Card
         py1, py2 = 200, 445
@@ -357,25 +401,33 @@ class ANPRDashboardRenderer:
         _draw_rounded_rect(canvas, (x1, ry1), (x2, ry2), CARD_BORDER, 1, radius=12)
         cv2.putText(canvas, "RECOGNIZED NUMBER", (x1 + 16, ry1 + 28), cv2.FONT_HERSHEY_SIMPLEX, 0.50, TEXT_MUTED, 1, cv2.LINE_AA)
 
-        plate_bg, plate_fg = _plate_colors(self.spot_category)
+        # Use authentic blue IND strip ONLY for validated Indian plates!
         px1, py_p1, px2, py_p2 = x1 + 18, ry1 + 42, x2 - 18, ry1 + 106
-        _draw_rounded_rect(canvas, (px1, py_p1), (px2, py_p2), plate_bg, -1, radius=8)
-        _draw_rounded_rect(canvas, (px1, py_p1), (px2, py_p2), (100, 100, 100), 2, radius=8)
-        # Authentic blue IND strip on left side of plate
-        _draw_rounded_rect(canvas, (px1 + 2, py_p1 + 2), (px1 + 44, py_p2 - 2), IND_BLUE, -1, radius=6)
-        cv2.circle(canvas, (px1 + 23, py_p1 + 22), 7, (235, 225, 190), 1)
-        cv2.putText(canvas, "IND", (px1 + 10, py_p2 - 12), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (255, 255, 255), 1, cv2.LINE_AA)
+        if self.spot_is_valid_indian:
+            plate_bg, plate_fg = _plate_colors(self.spot_category)
+            _draw_rounded_rect(canvas, (px1, py_p1), (px2, py_p2), plate_bg, -1, radius=8)
+            _draw_rounded_rect(canvas, (px1, py_p1), (px2, py_p2), (100, 100, 100), 2, radius=8)
+            _draw_rounded_rect(canvas, (px1 + 2, py_p1 + 2), (px1 + 44, py_p2 - 2), IND_BLUE, -1, radius=6)
+            cv2.circle(canvas, (px1 + 23, py_p1 + 22), 7, (235, 225, 190), 1)
+            cv2.putText(canvas, "IND", (px1 + 10, py_p2 - 12), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (255, 255, 255), 1, cv2.LINE_AA)
+            disp_plate = self.spot_formatted
+            text_offset = 48
+        else:
+            _draw_rounded_rect(canvas, (px1, py_p1), (px2, py_p2), (38, 38, 44), -1, radius=8)
+            _draw_rounded_rect(canvas, (px1, py_p1), (px2, py_p2), YELLOW if self.spot_status == "REVIEW" else CARD_BORDER, 2, radius=8)
+            plate_fg = YELLOW if self.spot_status == "REVIEW" else TEXT_MUTED
+            disp_plate = self.spot_text if self.spot_status in ("REVIEW", "READING") else "-- -- -- ----"
+            text_offset = 8
 
-        disp_plate = self.spot_formatted if self.spot_status != "IDLE" else "-- -- -- ----"
         (pw, ph), _ = cv2.getTextSize(disp_plate, cv2.FONT_HERSHEY_SIMPLEX, 1.05, 3)
-        ptx = px1 + 48 + max(4, (px2 - px1 - 52 - pw) // 2)
+        ptx = px1 + text_offset + max(4, (px2 - px1 - text_offset - 4 - pw) // 2)
         pty = py_p1 + (py_p2 - py_p1 + ph) // 2 - 2
         cv2.putText(canvas, disp_plate, (ptx, pty), cv2.FONT_HERSHEY_SIMPLEX, 1.05, plate_fg, 3, cv2.LINE_AA)
 
         # Segmented confidence bar
         cv2.putText(canvas, "CONFIDENCE", (x1 + 18, ry2 - 20), cv2.FONT_HERSHEY_SIMPLEX, 0.40, TEXT_MUTED, 1, cv2.LINE_AA)
         segs = 20
-        filled = int(round(self.spot_conf * segs))
+        filled = round(self.spot_conf * segs)
         bar_x = x1 + 112
         for i in range(segs):
             seg_c = GREEN if i < filled else (55, 50, 45)

@@ -1,0 +1,23 @@
+{
+  "date": "2026-12-26",
+  "git_sha": "a616f5a",
+  "split": "baseline",
+  "hardware": {
+    "os": "Windows-10-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+    "python": "3.11.9",
+    "gpu": null
+  },
+  "detection": null,
+  "ocr": null,
+  "end_to_end": null,
+  "breakdowns": null,
+  "confidence_intervals_95": null,
+  "speed": null,
+  "notes": [
+    "End-to-end metrics are not measured: no authorized Indian ground-truth CSV + predictions provided.",
+    "OCR metrics are not measured: no labeled crop evaluation file provided.",
+    "Detection metrics are not measured: no labeled box evaluation file provided.",
+    "Speed/latency metrics are not measured: no timing trace provided."
+  ]
+}

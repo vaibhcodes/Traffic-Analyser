@@ -12,18 +12,23 @@ models:
   vehicle_conf: 0.35
   vehicle_iou: 0.45
 
-  # Custom license plate detector (optional).
-  # If missing, the pipeline falls back to the built-in morphological Indian plate localizer.
+  # Custom two-class license plate detector (`plate_one_line`, `plate_two_line`).
+  # Trained matrix compares yolo26n / yolo26s at imgsz 640 / 960.
   plate_model: "models/indian_plate_yolo.pt"
+  plate_imgsz: 640
+  plate_mode: "full_frame"  # full_frame | per_vehicle
   plate_conf: 0.30
   plate_min_width: 48
   plate_min_height: 16
 
   # Custom fine-tuned PaddleOCR PP-OCRv5 mobile recognition model directory
   # (contains inference.json / inference.pdiparams / inference.yml)
-  ocr_backend: "auto"  # auto | paddleocr | easyocr | none
+  ocr_backend: "paddleocr"  # paddleocr | easyocr | none
+  paddle_model_name: "PP-OCRv5_mobile_rec"
   paddle_rec_model_dir: "models/indian_plate_rec"
-  paddle_lang: "en"
+  allow_fallback: false
+  fallback_backend: null
+  device: "cpu"  # cpu | gpu | cuda
   use_gpu: false
 
 tracking:
@@ -39,11 +44,11 @@ monitoring_zone:
 
 preprocessing:
   target_height: 64
-  apply_clahe: true
-  apply_denoise: true
-  apply_sharpen: true
+  apply_clahe: false
+  apply_denoise: false
+  apply_sharpen: false
   split_two_line: true
-  two_line_aspect_ratio: 0.58  # height / width threshold for stacked Indian plates
+  two_line_aspect_ratio: 0.38  # height / width threshold for stacked Indian plates (200x100=0.50, 500x120=0.24)
 
 voting:
   min_reads_to_lock: 3
@@ -52,6 +57,14 @@ voting:
   valid_format_bonus: 0.15
   missing_frames_to_close: 18
   max_history_per_track: 25
+  max_ocr_crops_per_track: 5
+  min_plate_width: 48
+  min_sharpness: 0.0
+  min_detector_conf: 0.30
+  min_frame_gap: 2
+  better_crop_margin: 0.08
+  require_four_digits: true
+  max_edits: 2
   max_recent_items: 8
 
 dashboard:
@@ -61,5 +74,7 @@ dashboard:
   draw_all_vehicles: true
   show_track_id: false
   save_crops_dir: "outputs/crops"
+  crop_retention_days: 7
+  sqlite_db: "outputs/events.db"
   save_log_csv: "outputs/detections.csv"
   save_log_json: "outputs/detections.json"

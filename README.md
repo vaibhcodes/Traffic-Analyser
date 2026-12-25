@@ -1,104 +1,107 @@
 # Indian ANPR Control Center
 
-End-to-end **Indian Number Plate Recognition (ANPR)** system designed for blurry CCTV footage — featuring full-frame YOLO vehicle detection, **BoT-SORT** multi-object tracking, a user-defined monitoring zone, **PP-OCRv5 mobile** custom OCR integration, confidence-weighted multi-frame voting, Indian RTO/BH format validation, and a live dark-mode **ANPR Control Center** dashboard.
+Fail-fast Indian number plate recognition pipeline combining YOLO vehicle/plate detection, BoT-SORT tracking, Indian RTO/BH format validation, multi-frame edit-distance voting, and a live SQLite dashboard.
+
+[![CI](https://github.com/vaibhcodes/Traffic-Analyser/actions/workflows/ci.yml/badge.svg)](https://github.com/vaibhcodes/Traffic-Analyser/actions/workflows/ci.yml)
+[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
+
+## Demo GIF
+> **Pending authorized footage.** No demo GIF is included yet. A demo GIF will be added from user-recorded or explicitly permitted Indian footage with **other people's plates blurred**.
 
 ## Architecture
 
-```text
-CCTV Video / RTSP / Webcam
-   │
-   ▼
-Full-Frame Vehicle Detection (YOLO11n) + Tracking (BoT-SORT)
-   │
-   ▼
-Monitoring Zone Filter (reads only closest, clearest vehicles)
-   │
-   ▼
-Plate Localizer (Custom YOLO plate model OR OpenCV morphological fallback)
-   │
-   ▼
-Blurry CCTV Crop Enhancer (Upscale + Bilateral + CLAHE + Unsharp + Two-Line Split)
-   │
-   ▼
-OCR Engine (Custom PaddleOCR PP-OCRv5 mobile / EasyOCR fallback)
-   │
-   ▼
-Indian Plate Validator & Confusion Corrector (36 RTOs, BH series, 0/O, 5/S, 8/B, M4→MH)
-   │
-   ▼
-Confidence-Weighted + Character-Position Consensus Voting (READING '?' → LOCKED)
-   │
-   ▼
-ANPR Control Center Dashboard (1920×1080 MP4/Window + FastAPI Web Log + CSV/JSON)
+```mermaid
+flowchart LR
+    A["Video / RTSP / Webcam<br/>(ResilientVideoCapture)"] --> B["Vehicle Detection & BoT-SORT<br/>(YOLO11 / YOLO26 / UVH-26)"]
+    B --> C["Monitoring Zone Filter<br/>(config.yaml per camera)"]
+    C --> D["2-Class Plate Detector<br/>(plate_one_line / plate_two_line)"]
+    D --> E["1-to-1 Assignment<br/>(assign_plates_to_vehicles)"]
+    E --> F["Best-Crop Gate & Optional<br/>Preprocess (OFF by default)"]
+    F --> G["OCR Engine (Fail-Fast)<br/>PaddleOCR TextRecognition"]
+    G --> H["Indian Plate Validator<br/>(36 RTOs, Delhi, BH, <=2 edits)"]
+    H --> I["Multi-Frame Voter<br/>(Edit-Dist Align, LOCKED/REVIEW)"]
+    I --> J["SQLite Store (WAL)<br/>+ Crop Retention"]
+    I --> K["OpenCV Control Center<br/>(LIVE/FILE, IND if validated)"]
+    J --> L["FastAPI Dashboard<br/>(localhost + Token if exposed)"]
 ```
 
-## Key Indian Plate Features
+## Quickstart (Python 3.11)
 
-- **All 36 State/UT RTO codes** (including legacy `OR`/`UA` and Telangana `TS`/`TG`).
-- **Multiple Indian formats:** Standard MoRTH/HSRP (`MH12DE1433`, `DL01AB1234`), **Bharat Series** (`22BH1234AA`), Temporary (`T0524MH1234A`), Diplomatic (`CD`/`CC`/`UN`).
-- **Position-aware OCR error correction:** automatically fixes `0/O/D/Q`, `1/I/L/T`, `2/Z`, `4/A`, `5/S`, `6/G`, `8/B` based on whether each character belongs in a letter or digit slot, plus 1-edit fuzzy state-code recovery (`M4→MH`, `0D→OD`).
-- **Two-line (stacked) Indian plate support:** detects tall aspect ratios (motorcycles, auto-rickshaws, trucks) and splits top/bottom halves for OCR.
-- **Plate category classification from HSV color:** Private (White), Commercial (Yellow), EV (Green), Rental (Black), Temporary (Red) — rendered with authentic `IND` HSRP styling in the dashboard.
-
-## Project Structure
-
-```text
-d:\Traffic Analyser\
-├── app.py                              # CLI video/stream runner + MP4/CSV/JSON exporter
-├── server.py                           # FastAPI live web dashboard for detection logs
-├── config.yaml                         # Central config (models, zone, voting, dashboard)
-├── requirements.txt                    # Dependencies
-├── src/
-│   ├── indian_plates.py                # RTO/BH validator & OCR confusion corrector
-│   ├── preprocess.py                   # Blur enhancement, two-line split, color classifier
-│   ├── ocr_engine.py                   # PaddleOCR PP-OCRv5 / EasyOCR modular wrapper
-│   ├── detector.py                     # YOLO + BoT-SORT tracker + plate localizer
-│   ├── voting.py                       # Multi-frame & char-position consensus voting
-│   └── dashboard.py                    # 1920×1080 dark-mode ANPR Control Center renderer
-├── tools/
-│   └── extract_crops.py                # Extract Indian plate crops from CCTV for labeling
-├── training/
-│   ├── prepare_dataset.py              # Leak-free plate-grouped split + blur augmentation
-│   └── train_indian_paddleocr.ipynb    # Kaggle GPU fine-tuning notebook (PP-OCRv5 mobile)
-└── tests/
-    └── test_indian_anpr.py             # Unit tests for Indian plate rules & voting
-```
-
-## Quickstart
-
-### 1. Run Unit Tests
 ```powershell
-python -m pytest tests/test_indian_anpr.py -v
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -e ".[dev]"
+
+# Verify CLI, linter, and test suite
+python tools/extract_crops.py --help
+ruff check --exclude "*.ipynb" .
+pytest -v
 ```
 
-### 2. Process a Video into the ANPR Control Center Dashboard
+For full ML runtime (`ultralytics`, `lapx`, `paddlepaddle`, `paddleocr>=3`), install the optional extra in your ML environment:
+
 ```powershell
-python app.py --source assets/source_video.mp4 --output outputs/demo_indian_anpr.mp4
-```
-For a quick preview (first 200 frames):
-```powershell
-python app.py --source assets/source_video.mp4 --max-frames 200 --output outputs/preview.mp4
+pip install -e ".[ml]"
 ```
 
-### 3. Launch the Live Web Detection Log Dashboard
+### Run Pipeline & Live Server
 ```powershell
+# Draw monitoring zone for a camera and save to config.yaml
+python tools/draw_zone.py --source path/to/indian_cctv.mp4 --camera cam01 --config config.yaml
+
+# Run end-to-end pipeline (writes closed tracks immediately to SQLite)
+python app.py --source path/to/indian_cctv.mp4 --device cpu --output outputs/indian_anpr.mp4
+
+# Launch live dashboard (binds to 127.0.0.1:8000; set ANPR_API_TOKEN to expose beyond localhost)
 python server.py
 ```
-Open `http://localhost:8000` in your browser.
 
-### 4. Fine-Tune PaddleOCR on Your Own Indian Plate Crops (Kaggle T4 GPU)
-1. Extract crops from Indian CCTV videos:
-   ```powershell
-   python tools/extract_crops.py --source path/to/indian_cctv.mp4 --out datasets/indian_ocr/crops --step 5
-   ```
-2. Label `datasets/indian_ocr/labels.txt` (`filename.jpg<TAB>MH12DE1433`).
-3. Prepare leak-free train/val splits with CCTV blur augmentation:
-   ```powershell
-   python training/prepare_dataset.py --data-dir datasets/indian_ocr --out-dir datasets/indian_ocr/prepared --augment 2
-   ```
-4. Upload to Kaggle and run `training/train_indian_paddleocr.ipynb` on a T4 GPU.
-5. Download the exported `inference/indian_plate_rec/` folder into `models/indian_plate_rec/` in this workspace.
-6. Install `paddlepaddle` and `paddleocr>=3.0` (recommended Python 3.10–3.12 env) or `easyocr` — `src/ocr_engine.py` automatically detects and loads it!
+### Docker (CPU or GPU)
+```powershell
+docker build --build-arg DEVICE=cpu -t indian-anpr:cpu .
+docker build --build-arg DEVICE=gpu -t indian-anpr:gpu .
+```
 
-## Note on Source Video
-The downloaded reference video (`assets/source_video.mp4`) is the demo screen recording from the LinkedIn post showing the Control Center layout with non-Indian plates. Replace it with any Indian traffic CCTV footage to run full Indian plate recognition once an OCR backend (`paddleocr` or `easyocr`) is installed.
+## Evaluation Results
+
+Generated directly from [eval/results/2026-12-26_a616f5a.json](eval/results/2026-12-26_a616f5a.json):
+
+- **Date / Commit / Split:** `2026-12-26` / `a616f5a` / `baseline`
+- **Dataset size:** `not measured` (no authorized Indian ground-truth CSV provided yet)
+- **Hardware:** `Intel64 Family 6 Model 154 Stepping 3, GenuineIntel` | GPU: `none` | Python `3.11.9`
+
+| Stage | Metric | Value |
+| :--- | :--- | :--- |
+| Detection | Precision@0.5 / Recall@0.5 / F1@0.5 | `not measured` |
+| Detection | mAP50 / mAP50-95 | `not measured` |
+| OCR | Exact-plate accuracy (before / after correction) | `not measured` |
+| OCR | CER (before / after correction) | `not measured` |
+| End-to-End | Precision / Recall / F1 (95% CI) | `not measured` |
+| End-to-End | REVIEW rate / ID switches | `not measured` |
+| Speed | FPS / p50 / p95 latency per stage | `not measured` |
+| ONNX | `tools/benchmark_onnx.py` latency | `not measured` |
+
+*Automated checks verified locally on Python 3.11.9:* `pytest -v` (`40 passed in 2.67s`), `ruff check --exclude "*.ipynb" .` (`All checks passed!`).
+
+## Privacy & Governance
+License plates are personal data. See [PRIVACY.md](PRIVACY.md) for purpose limitation, automatic crop deletion (`crop_retention_days: 7`), localhost default + token auth, and demo blurring rules. See [DATA.md](DATA.md), [MODEL_CARD.md](MODEL_CARD.md), and [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Open-Source Components
+- **Indian vehicle class taxonomy:** Official 14-class taxonomy from IISc AIM's **UVH-26** dataset (documented in [DATA.md](DATA.md); weights not yet downloaded).
+- **Frameworks:** Ultralytics YOLO (AGPL-3.0), BoT-SORT tracker, PaddleOCR, FastAPI, OpenCV.
+
+## Known Limitations
+- All ML accuracy, recall, mAP, and FPS numbers are currently **`not measured`** — no authorized labeled Indian CCTV dataset or trained weights are present in this workspace.
+- No trained weights are published as GitHub release assets yet (publish only after verifying underlying dataset licenses allow redistribution).
+- Heuristic edge-based plate localizer is debug-only (`--debug-heuristic`) and disabled by default.
+- Preprocessing (`denoise`, `CLAHE`, `sharpening`) is OFF by default until validation ablations prove gains.
+
+## Roadmap
+- Label authorized Indian validation & frozen test videos (`tools/extract_crops.py`, `tools/label_crops.py`, `eval/label_ground_truth.py`).
+- Train and compare two-class `yolo26n` / `yolo26s` (`640`/`960`) and `yolo11n` / `yolo26n` / `UVH-26` vehicle detectors via [training/train_detectors.ipynb](training/train_detectors.ipynb).
+- Compare `PP-OCRv5_mobile_rec`, `en_PP-OCRv5_mobile_rec`, and `PP-OCRv6_small_rec` via [training/train_indian_paddleocr.ipynb](training/train_indian_paddleocr.ipynb) and tune lock threshold on validation PR curve (`precision >= 0.95`).
+- Run frozen test evaluation once and update this table and [MODEL_CARD.md](MODEL_CARD.md).
+- Add ONNX export latency comparison and authorized blurred demo GIF.
+
+## License
+Licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** — see [LICENSE](LICENSE).
