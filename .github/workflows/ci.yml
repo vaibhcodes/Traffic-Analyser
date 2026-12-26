@@ -24,8 +24,11 @@ jobs:
       - name: Verify CLI importability (extract_crops.py --help)
         run: python tools/extract_crops.py --help
 
-      - name: Run Ruff linter
-        run: ruff check --exclude "*.ipynb" .
+      - name: Validate data manifest template
+        run: python tools/validate_manifest.py docs/data-manifest.template.json
+
+      - name: Run Ruff linter (including notebooks)
+        run: ruff check .
 
       - name: Run Pytest suite
         run: pytest -v

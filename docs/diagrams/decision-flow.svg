@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 556" width="960" height="556" role="img" aria-labelledby="t d">
+  <title id="t">NumberNetra — Track Decision Flow (Diagram B)</title>
+  <desc id="d">No threshold relaxation on close or EOF; format-valid text never shortcuts to LOCKED.</desc>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#43D9D0"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="960" height="556" rx="12" fill="#0B1320" stroke="#253650" stroke-width="2"/>
+  <text x="28" y="34" fill="#43D9D0" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="700">NumberNetra — Track Decision Flow (Diagram B)</text>
+  <text x="28" y="54" fill="#9BB0C9" font-family="Segoe UI, Arial, sans-serif" font-size="11">No threshold relaxation on close or EOF; format-valid text never shortcuts to LOCKED.</text>
+  <rect x="340" y="82" width="280" height="52" rx="10" fill="#111E33" stroke="#43D9D0" stroke-width="2"/>
+  <text x="480" y="104" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">Observation / Close / EOF</text>
+  <text x="480" y="123" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">Unified decide_track_status()</text>
+  <rect x="340" y="160" width="280" height="52" rx="10" fill="#111E33" stroke="#549BFF" stroke-width="2"/>
+  <text x="480" y="182" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">Any usable observations?</text>
+  <text x="480" y="201" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">Repeated frames excluded</text>
+  <rect x="40" y="160" width="220" height="52" rx="10" fill="#351520" stroke="#FB7185" stroke-width="2"/>
+  <text x="150" y="182" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">NO_READ</text>
+  <text x="150" y="201" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">reason: no_observations</text>
+  <rect x="340" y="238" width="280" height="52" rx="10" fill="#111E33" stroke="#549BFF" stroke-width="2"/>
+  <text x="480" y="260" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">Indian format valid?</text>
+  <text x="480" y="279" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">&lt;=2 edits; raw kept</text>
+  <rect x="680" y="238" width="240" height="52" rx="10" fill="#2E230F" stroke="#F6BD56" stroke-width="2"/>
+  <text x="800" y="260" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">REVIEW</text>
+  <text x="800" y="279" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">invalid_indian_format</text>
+  <rect x="340" y="316" width="280" height="52" rx="10" fill="#111E33" stroke="#549BFF" stroke-width="2"/>
+  <text x="480" y="338" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">Distinct reads &gt;= min?</text>
+  <text x="480" y="357" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">NEVER shortcut by format</text>
+  <rect x="680" y="316" width="240" height="52" rx="10" fill="#2E230F" stroke="#F6BD56" stroke-width="2"/>
+  <text x="800" y="338" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">REVIEW</text>
+  <text x="800" y="357" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">insufficient_evidence</text>
+  <rect x="340" y="394" width="280" height="52" rx="10" fill="#111E33" stroke="#549BFF" stroke-width="2"/>
+  <text x="480" y="416" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">Agreement &amp;amp; Score OK?</text>
+  <text x="480" y="435" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">min_agreement + lock_conf</text>
+  <rect x="680" y="394" width="240" height="52" rx="10" fill="#2E230F" stroke="#F6BD56" stroke-width="2"/>
+  <text x="800" y="416" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">REVIEW</text>
+  <text x="800" y="435" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">weak_or_conflicting</text>
+  <rect x="340" y="474" width="280" height="52" rx="10" fill="#0E2920" stroke="#34D399" stroke-width="2"/>
+  <text x="480" y="496" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">LOCKED</text>
+  <text x="480" y="515" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">consensus_met (no bypass)</text>
+  <rect x="40" y="474" width="220" height="52" rx="10" fill="#111E33" stroke="#43D9D0" stroke-width="2"/>
+  <text x="150" y="496" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">1 Final Event / Track</text>
+  <text x="150" y="515" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">Stale close &amp;amp; EOF reconciled</text>
+  <line x1="480" y1="134" x2="480" y2="160" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="340" y1="186" x2="260" y2="186" stroke="#FB7185" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="306" y="182" fill="#F6BD56" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600">No</text>
+  <line x1="480" y1="212" x2="480" y2="238" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="486" y="221" fill="#F6BD56" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600">Yes</text>
+  <line x1="620" y1="264" x2="680" y2="264" stroke="#F6BD56" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="656" y="260" fill="#F6BD56" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600">No</text>
+  <line x1="480" y1="290" x2="480" y2="316" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="486" y="299" fill="#F6BD56" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600">Yes</text>
+  <line x1="620" y1="342" x2="680" y2="342" stroke="#F6BD56" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="656" y="338" fill="#F6BD56" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600">No</text>
+  <line x1="480" y1="368" x2="480" y2="394" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="486" y="377" fill="#F6BD56" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600">Yes</text>
+  <line x1="620" y1="420" x2="680" y2="420" stroke="#F6BD56" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="656" y="416" fill="#F6BD56" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600">No</text>
+  <line x1="480" y1="446" x2="480" y2="474" stroke="#34D399" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="486" y="456" fill="#F6BD56" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600">Yes</text>
+  <line x1="340" y1="500" x2="260" y2="500" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="150" y1="212" x2="150" y2="474" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+</svg>

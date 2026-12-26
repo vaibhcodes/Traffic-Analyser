@@ -1,29 +1,17 @@
-# Indian ANPR Control Center
+# NumberNetra: Indian Number Plate Recognition
 
-Fail-fast Indian number plate recognition pipeline combining YOLO vehicle/plate detection, BoT-SORT tracking, Indian RTO/BH format validation, multi-frame edit-distance voting, and a live SQLite dashboard.
+**NumberNetra** is a fail-fast Indian number plate recognition pipeline for **authorized CCTV footage and streams**, built with Python 3.11, OpenCV, FastAPI/SQLite, Ultralytics YOLO, BoT-SORT, and PaddleOCR. Supported inputs are authorized local MP4/CCTV recordings, RTSP/RTMP/HTTP streams, and local webcams (with live mode labeled `LIVE` and recorded input labeled `REPLAY`). **Current status:** core engineering, privacy-safe export, evaluation accounting, dashboard rendering, and diagram tooling are implemented and unit-tested (`117 passed`); **all ML accuracy, detection recall, OCR exact-match, and runtime FPS metrics are `not measured`** because no authorized labeled Indian footage, trained weights, or ML runtime packages are installed in this checkout yet.
 
-[![CI](https://github.com/vaibhcodes/Traffic-Analyser/actions/workflows/ci.yml/badge.svg)](https://github.com/vaibhcodes/Traffic-Analyser/actions/workflows/ci.yml)
+[![CI](https://github.com/vaibhcodes/number-netra/actions/workflows/ci.yml/badge.svg)](https://github.com/vaibhcodes/number-netra/actions/workflows/ci.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
 
-## Demo GIF
-> **Pending authorized footage.** No demo GIF is included yet. A demo GIF will be added from user-recorded or explicitly permitted Indian footage with **other people's plates blurred**.
+## Architecture Preview
 
-## Architecture
+> **Public replay preview pending.** No demo GIF, screenshot gallery, or public MP4 is linked yet because authorized Indian footage, trained checkpoints, `ffmpeg`/`ffprobe`, and frame-by-frame redaction review are still pending. Below is the standalone **runtime architecture diagram** (not model output).
 
-```mermaid
-flowchart LR
-    A["Video / RTSP / Webcam<br/>(ResilientVideoCapture)"] --> B["Vehicle Detection & BoT-SORT<br/>(YOLO11 / YOLO26 / UVH-26)"]
-    B --> C["Monitoring Zone Filter<br/>(config.yaml per camera)"]
-    C --> D["2-Class Plate Detector<br/>(plate_one_line / plate_two_line)"]
-    D --> E["1-to-1 Assignment<br/>(assign_plates_to_vehicles)"]
-    E --> F["Best-Crop Gate & Optional<br/>Preprocess (OFF by default)"]
-    F --> G["OCR Engine (Fail-Fast)<br/>PaddleOCR TextRecognition"]
-    G --> H["Indian Plate Validator<br/>(36 RTOs, Delhi, BH, <=2 edits)"]
-    H --> I["Multi-Frame Voter<br/>(Edit-Dist Align, LOCKED/REVIEW)"]
-    I --> J["SQLite Store (WAL)<br/>+ Crop Retention"]
-    I --> K["OpenCV Control Center<br/>(LIVE/FILE, IND if validated)"]
-    J --> L["FastAPI Dashboard<br/>(localhost + Token if exposed)"]
-```
+![NumberNetra runtime architecture separating the private SQLite/FastAPI path from the redacted OpenCV video export path](docs/diagrams/runtime-architecture.svg)
+
+All editable Mermaid sources and accessible SVGs: [docs/diagrams/README.md](docs/diagrams/README.md) (`runtime-architecture`, `decision-flow`, `training-eval-flow`).
 
 ## Quickstart (Python 3.11)
 
@@ -32,39 +20,76 @@ py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
 
-# Verify CLI, linter, and test suite
+# Verify CLI, linter (including notebooks), and tests
 python tools/extract_crops.py --help
-ruff check --exclude "*.ipynb" .
+ruff check .
 pytest -v
 ```
 
-For full ML runtime (`ultralytics`, `lapx`, `paddlepaddle`, `paddleocr>=3`), install the optional extra in your ML environment:
+### Optional ML Runtime & Model Acquisition
+Install ML dependencies in your training/inference environment (not installed in the lightweight dev venv):
 
 ```powershell
 pip install -e ".[ml]"
 ```
 
-### Run Pipeline & Live Server
+No datasets or weights are auto-downloaded. Before acquiring any public dataset or checkpoint, check its license and manifest:
+
 ```powershell
-# Draw monitoring zone for a camera and save to config.yaml
-python tools/draw_zone.py --source path/to/indian_cctv.mp4 --camera cam01 --config config.yaml
+python tools/validate_manifest.py docs/data-manifest.template.json
+python tools/preflight.py --config config.yaml --mode full_anpr
+```
 
-# Run end-to-end pipeline (writes closed tracks immediately to SQLite)
-python app.py --source path/to/indian_cctv.mp4 --device cpu --output outputs/indian_anpr.mp4
+See [DATA.md](DATA.md) and [docs/data-register.md](docs/data-register.md) for verified first-party source status (`UVH-26`, `IDD` rejected as NC, `Indian_LPR` not publicly distributed, public Indian plate-text dataset gap).
 
-# Launch live dashboard (binds to 127.0.0.1:8000; set ANPR_API_TOKEN to expose beyond localhost)
+### Capture-Zone Setup, Authorized Replay & Server
+
+```powershell
+# 1. Draw monitoring zone for a camera and save to config.yaml
+python tools/draw_zone.py --source <authorized_video.mp4> --camera cam01 --config config.yaml
+
+# 2. Run one authorized replay with persistent run_id, timing JSON, and private geometry sidecar
+python app.py `
+  --source <authorized_video.mp4> `
+  --device cpu `
+  --run-id replay_01 `
+  --video-id cam01_sess01 `
+  --geometry-sidecar outputs/private_geom_01.json `
+  --timing-json outputs/timing_01.json `
+  --output outputs/private_replay_01.mp4
+
+# 3. Optional privacy-safe public export (fails fast without explicit authorization & frame review)
+python app.py `
+  --source <authorized_video.mp4> `
+  --public-export `
+  --authorization-json <authorization.json> `
+  --frame-review-complete `
+  --output outputs/public/safe_replay.mp4
+
+# 4. Launch local SQLite/FastAPI dashboard (binds to 127.0.0.1:8000; header Bearer token required if exposed)
 python server.py
 ```
 
-### Docker (CPU or GPU)
+### Outputs & Deletion Instructions
+- Private working outputs live under gitignored `outputs/`: `outputs/events.db`, `outputs/detections.csv`, `outputs/detections.json`, `outputs/crops/` (opaque `{run_id}_{event_id}.jpg` filenames), and optional sidecar/timing JSONs.
+- Public export outputs live under gitignored `outputs/public/`.
+- Automatic crop/temp cleanup runs on startup of `app.py` and `server.py` (`dashboard.crop_retention_days: 7`). To purge expired SQLite records, call `EventStore.purge_old_events(retention_days)`. To delete all local runtime artifacts immediately:
+
 ```powershell
-docker build --build-arg DEVICE=cpu -t indian-anpr:cpu .
-docker build --build-arg DEVICE=gpu -t indian-anpr:gpu .
+Remove-Item -Recurse -Force outputs\
 ```
+
+## Final Track Statuses & Precision vs Coverage
+
+Every eligible in-zone track passes through a single shared function (`decide_track_status()` in `src/voting.py`) across live updates, stale closure, and end-of-file flush — **closing a track never relaxes thresholds**, and valid Indian format alone is never a shortcut to `LOCKED`:
+
+- **`LOCKED`** (mint `#34D399`): format-valid Indian plate (`<= 2` edits, raw text preserved), enough distinct quality-gated spaced observations (`>= min_reads_to_lock`), agreement `>= min_agreement`, and consensus score `>= lock_confidence`.
+- **`REVIEW`** (amber `#F6BD56`): usable text exists, but format is invalid, evidence is below threshold, or candidate reads conflict. Kept separate from confirmed reads to trade coverage for higher precision.
+- **`NO_READ`** (coral `#FB7185`): no usable plate observation recorded for the eligible track.
 
 ## Evaluation Results
 
-Generated directly from [eval/results/2026-12-26_a616f5a.json](eval/results/2026-12-26_a616f5a.json):
+Latest committed baseline report: [eval/results/2026-12-26_a616f5a.json](eval/results/2026-12-26_a616f5a.json)
 
 - **Date / Commit / Split:** `2026-12-26` / `a616f5a` / `baseline`
 - **Dataset size:** `not measured` (no authorized Indian ground-truth CSV provided yet)
@@ -72,36 +97,31 @@ Generated directly from [eval/results/2026-12-26_a616f5a.json](eval/results/2026
 
 | Stage | Metric | Value |
 | :--- | :--- | :--- |
-| Detection | Precision@0.5 / Recall@0.5 / F1@0.5 | `not measured` |
-| Detection | mAP50 / mAP50-95 | `not measured` |
-| OCR | Exact-plate accuracy (before / after correction) | `not measured` |
-| OCR | CER (before / after correction) | `not measured` |
-| End-to-End | Precision / Recall / F1 (95% CI) | `not measured` |
-| End-to-End | REVIEW rate / ID switches | `not measured` |
+| Detection | Precision@0.5 / Recall@0.5 / F1@0.5 / mAP50 / mAP50-95 | `not measured` |
+| OCR | Exact-plate accuracy & CER (before / after correction) | `not measured` |
+| End-to-End | Precision / Recall / F1 (group bootstrap 95% CI) | `not measured` |
+| End-to-End | REVIEW rate / track fragmentations / temporal ID switches | `not measured` |
 | Speed | FPS / p50 / p95 latency per stage | `not measured` |
-| ONNX | `tools/benchmark_onnx.py` latency | `not measured` |
+| ONNX | Native equivalence & `tools/benchmark_onnx.py` latency | `not measured` |
 
-*Automated checks verified locally on Python 3.11.9:* `pytest -v` (`40 passed in 2.67s`), `ruff check --exclude "*.ipynb" .` (`All checks passed!`).
+*Verified engineering checks in this checkout (Python 3.11.9):* `ruff check .` (`All checks passed!`), `pytest -v` (`117 passed in 5.38s` using mocks/fixtures — not real ML weights).
 
-## Privacy & Governance
-License plates are personal data. See [PRIVACY.md](PRIVACY.md) for purpose limitation, automatic crop deletion (`crop_retention_days: 7`), localhost default + token auth, and demo blurring rules. See [DATA.md](DATA.md), [MODEL_CARD.md](MODEL_CARD.md), and [CONTRIBUTING.md](CONTRIBUTING.md).
+## Data Provenance, Privacy & Limitations
+- **Data governance:** [DATA.md](DATA.md) and [docs/data-register.md](docs/data-register.md).
+- **Privacy & public export controls:** [PRIVACY.md](PRIVACY.md). License plates are personal data; public exports require explicit authorization covering both analysis and public distribution, irreversible whole-frame redaction before composition, opaque IDs, and header-only Bearer auth on exposed servers.
+- **Limitations:**
+  - All ML accuracy, recall, OCR, and throughput figures are **`not measured`** locally.
+  - No trained weights, public demo videos, or screenshot galleries are published yet.
+  - Heuristic edge-based plate localization is debug-only (`--debug-heuristic`).
+  - Preprocessing (`denoise`, `CLAHE`, `sharpening`) defaults to **OFF** until validation ablations show gains.
+  - The Python package directory (`src/`) and `pyproject.toml` distribution name await separate rename approval (`docs/numbernetra-progress.md`).
 
-## Open-Source Components
-- **Indian vehicle class taxonomy:** Official 14-class taxonomy from IISc AIM's **UVH-26** dataset (documented in [DATA.md](DATA.md); weights not yet downloaded).
-- **Frameworks:** Ultralytics YOLO (AGPL-3.0), BoT-SORT tracker, PaddleOCR, FastAPI, OpenCV.
-
-## Known Limitations
-- All ML accuracy, recall, mAP, and FPS numbers are currently **`not measured`** — no authorized labeled Indian CCTV dataset or trained weights are present in this workspace.
-- No trained weights are published as GitHub release assets yet (publish only after verifying underlying dataset licenses allow redistribution).
-- Heuristic edge-based plate localizer is debug-only (`--debug-heuristic`) and disabled by default.
-- Preprocessing (`denoise`, `CLAHE`, `sharpening`) is OFF by default until validation ablations prove gains.
-
-## Roadmap
-- Label authorized Indian validation & frozen test videos (`tools/extract_crops.py`, `tools/label_crops.py`, `eval/label_ground_truth.py`).
-- Train and compare two-class `yolo26n` / `yolo26s` (`640`/`960`) and `yolo11n` / `yolo26n` / `UVH-26` vehicle detectors via [training/train_detectors.ipynb](training/train_detectors.ipynb).
-- Compare `PP-OCRv5_mobile_rec`, `en_PP-OCRv5_mobile_rec`, and `PP-OCRv6_small_rec` via [training/train_indian_paddleocr.ipynb](training/train_indian_paddleocr.ipynb) and tune lock threshold on validation PR curve (`precision >= 0.95`).
-- Run frozen test evaluation once and update this table and [MODEL_CARD.md](MODEL_CARD.md).
-- Add ONNX export latency comparison and authorized blurred demo GIF.
+## Documentation Index
+- [docs/numbernetra-progress.md](docs/numbernetra-progress.md) — phase-by-phase audit, evidence, and blockers
+- [docs/data-register.md](docs/data-register.md) — first-party dataset/checkpoint rights register
+- [docs/capture-plan.md](docs/capture-plan.md) — authorized footage collection checklist & templates
+- [docs/diagrams/README.md](docs/diagrams/README.md) — editable Mermaid sources & accessible SVGs
+- [MODEL_CARD.md](MODEL_CARD.md) · [DATA.md](DATA.md) · [PRIVACY.md](PRIVACY.md) · [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## License
-Licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** — see [LICENSE](LICENSE).
+Licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** — see [LICENSE](LICENSE). Frameworks used: Ultralytics YOLO (AGPL-3.0), BoT-SORT, PaddleOCR, FastAPI, OpenCV.

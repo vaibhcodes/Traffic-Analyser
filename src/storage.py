@@ -11,6 +11,7 @@ from typing import Any
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id TEXT NOT NULL DEFAULT '',
     track_id INTEGER NOT NULL,
     vehicle_type TEXT NOT NULL,
     status TEXT NOT NULL,
@@ -37,6 +38,9 @@ class EventStore:
         with self._connect() as conn:
             conn.execute("PRAGMA journal_mode=WAL;")
             conn.executescript(SCHEMA_SQL)
+            cols = {row[1] for row in conn.execute("PRAGMA table_info(events)").fetchall()}
+            if "run_id" not in cols:
+                conn.execute("ALTER TABLE events ADD COLUMN run_id TEXT NOT NULL DEFAULT ''")
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(str(self.db_path), timeout=10.0)
@@ -48,12 +52,13 @@ class EventStore:
             cur = conn.execute(
                 """
                 INSERT INTO events (
-                    track_id, vehicle_type, status, plate_text, plate_formatted,
+                    run_id, track_id, vehicle_type, status, plate_text, plate_formatted,
                     plate_category, format_type, is_valid_indian, confidence,
                     reads, timestamp_sec, crop_path, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
+                    str(event.get("run_id", "")),
                     int(event["track_id"]),
                     str(event["vehicle_type"]),
                     str(event["status"]),
@@ -71,18 +76,38 @@ class EventStore:
             )
             return int(cur.lastrowid or 0)
 
-    def list_events(self, limit: int = 200) -> list[dict[str, Any]]:
+    def list_events(self, limit: int = 200, *, run_id: str | None = None) -> list[dict[str, Any]]:
         with self._connect() as conn:
-            rows = conn.execute(
-                "SELECT * FROM events ORDER BY id DESC LIMIT ?",
-                (int(limit),),
-            ).fetchall()
+            if run_id is not None:
+                rows = conn.execute(
+                    "SELECT * FROM events WHERE run_id = ? ORDER BY id DESC LIMIT ?",
+                    (str(run_id), int(limit)),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM events ORDER BY id DESC LIMIT ?",
+                    (int(limit),),
+                ).fetchall()
         out: list[dict[str, Any]] = []
         for r in reversed(rows):
             d = dict(r)
             d["is_valid_indian"] = bool(d["is_valid_indian"])
             out.append(d)
         return out
+
+    def purge_old_events(
+        self,
+        retention_days: float,
+        *,
+        now: float | None = None,
+    ) -> int:
+        """Delete SQLite event rows older than `retention_days`. Returns count deleted."""
+        if retention_days <= 0:
+            raise ValueError("retention_days must be > 0")
+        cutoff = (now if now is not None else time.time()) - (retention_days * 86400.0)
+        with self._connect() as conn:
+            cur = conn.execute("DELETE FROM events WHERE created_at < ?", (cutoff,))
+            return int(cur.rowcount or 0)
 
 
 def cleanup_old_crops(
@@ -102,7 +127,7 @@ def cleanup_old_crops(
     for p in base.iterdir():
         if (
             p.is_file()
-            and p.suffix.lower() in (".jpg", ".jpeg", ".png")
+            and p.suffix.lower() in (".jpg", ".jpeg", ".png", ".tmp", ".part")
             and p.stat().st_mtime < cutoff
         ):
             os.remove(p)

@@ -1,0 +1,46 @@
+%% NumberNetra — Diagram A: Runtime Architecture
+%% Palette: Navy #0B1320 | Cyan #43D9D0 | Blue #549BFF | Mint #34D399 | Amber #F6BD56
+flowchart TD
+    SRC["Authorized Video / Stream<br/>(PTS or Wall Clock)"] --> DET["Vehicle Detector & BoT-SORT<br/>(src/detector.py)"]
+    DET --> ZONE["Monitoring Zone Filter<br/>(config.yaml)"]
+    ZONE --> PDET["Plate Detector (2-Class)<br/>plate_one_line / plate_two_line"]
+    DET --> ASSOC["1-to-1 Plate-to-Vehicle Assignment<br/>(NMS Dedup, No Shared Plate)"]
+    PDET --> ASSOC
+    ASSOC --> PREP["Layout-Aware Preprocessing<br/>(Defaults OFF; 2-Line Split)"]
+    PREP --> OCR["OCR Engine<br/>(PP-OCRv5 Mobile, Fail-Fast)"]
+    OCR --> VOTE["Track Voting State Machine<br/>(src/voting.py, Shared Rules)"]
+
+    subgraph PRIVATE["Private Local Research Path (Gitignored)"]
+        VOTE --> DB["SQLite EventStore (WAL)<br/>run_id Isolated + Retention"]
+        DB --> API["FastAPI Server (127.0.0.1)<br/>Bearer Header Only"]
+        VOTE --> SIDECAR["Private Geometry Sidecar<br/>(eval/matching.py)"]
+        VOTE --> TRACE["Pass-A Private Trace<br/>(SHA-256 Bound)"]
+    end
+
+    subgraph BOUNDARY["Private-to-Public Redaction Boundary (src/public_export.py)"]
+        AUTH["Auth Gate + Reference Block<br/>analysis & public_distribution"]
+        MASK["Irreversible Whole-Frame Redaction<br/>Plates, Faces & Manual Masks"]
+        SAN["Opaque IDs & Masked States<br/>LOCKED_MASKED / REVIEW_MASKED"]
+    end
+
+    TRACE --> AUTH
+    AUTH --> MASK
+    MASK --> SAN
+
+    subgraph VIDEO["Composited OpenCV Video Path (tools/render_demo.py)"]
+        DASH["NumberNetra 1920x1080 Dashboard<br/>(1440px Feed + 480px Sidebar)"]
+        MP4["Public Replay MP4 (H.264)<br/>[PLANNED: Awaiting Footage/ffmpeg]"]
+    end
+
+    SAN --> DASH
+    DASH --> MP4
+
+    classDef navy fill:#0B1320,stroke:#43D9D0,stroke-width:2px,color:#F2F4F8;
+    classDef blue fill:#102542,stroke:#549BFF,stroke-width:2px,color:#F2F4F8;
+    classDef amber fill:#332610,stroke:#F6BD56,stroke-width:2px,color:#FDE68A;
+    classDef mint fill:#0F2E24,stroke:#34D399,stroke-width:2px,color:#D1FAE5;
+
+    class SRC,DET,ZONE,PDET,ASSOC,PREP,OCR,VOTE navy;
+    class DB,API,SIDECAR,TRACE blue;
+    class AUTH,MASK,SAN amber;
+    class DASH,MP4 mint;

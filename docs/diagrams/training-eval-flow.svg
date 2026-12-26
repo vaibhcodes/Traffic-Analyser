@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 544" width="860" height="544" role="img" aria-labelledby="t d">
+  <title id="t">NumberNetra — Training &amp;amp; Evaluation Pipeline (Diagram C)</title>
+  <desc id="d">Human ground truth -&gt; task labels -&gt; leakage-free splits -&gt; validation selection -&gt; frozen test.</desc>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#43D9D0"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="860" height="544" rx="12" fill="#0B1320" stroke="#253650" stroke-width="2"/>
+  <text x="28" y="34" fill="#43D9D0" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="700">NumberNetra — Training &amp;amp; Evaluation Pipeline (Diagram C)</text>
+  <text x="28" y="54" fill="#9BB0C9" font-family="Segoe UI, Arial, sans-serif" font-size="11">Human ground truth -&gt; task labels -&gt; leakage-free splits -&gt; validation selection -&gt; frozen test.</text>
+  <rect x="28" y="88" width="210" height="56" rx="10" fill="#111E33" stroke="#43D9D0" stroke-width="2"/>
+  <text x="133" y="112" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">Authorized Footage</text>
+  <text x="133" y="131" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">Excl. reference video</text>
+  <rect x="268" y="88" width="220" height="56" rx="10" fill="#111E33" stroke="#43D9D0" stroke-width="2"/>
+  <text x="378" y="112" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">Frame Sampling</text>
+  <text x="378" y="131" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">Detector-independent</text>
+  <rect x="518" y="88" width="220" height="56" rx="10" fill="#111E33" stroke="#43D9D0" stroke-width="2"/>
+  <text x="628" y="112" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">Human Ground Truth</text>
+  <text x="628" y="131" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">numbernetra-gt-v1</text>
+  <line x1="238" y1="116" x2="268" y2="116" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="488" y1="116" x2="518" y2="116" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <rect x="28" y="182" width="185" height="56" rx="10" fill="#111E33" stroke="#549BFF" stroke-width="2"/>
+  <text x="120" y="206" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">Vehicle Boxes</text>
+  <text x="120" y="225" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">Full-frame classes</text>
+  <rect x="233" y="182" width="185" height="56" rx="10" fill="#111E33" stroke="#549BFF" stroke-width="2"/>
+  <text x="325" y="206" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">Plate Boxes + Layout</text>
+  <text x="325" y="225" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">1-line / 2-line</text>
+  <rect x="438" y="182" width="185" height="56" rx="10" fill="#111E33" stroke="#549BFF" stroke-width="2"/>
+  <text x="530" y="206" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">Plate Text + QA</text>
+  <text x="530" y="225" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">0/O &amp;amp; 1/I reconciled</text>
+  <rect x="643" y="182" width="185" height="56" rx="10" fill="#111E33" stroke="#549BFF" stroke-width="2"/>
+  <text x="735" y="206" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">Video Track IDs</text>
+  <text x="735" y="225" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">first/last, bbox, light</text>
+  <line x1="628" y1="144" x2="530" y2="182" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <rect x="220" y="276" width="420" height="56" rx="10" fill="#111E33" stroke="#43D9D0" stroke-width="2"/>
+  <text x="430" y="300" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">Leakage-Free Union-Find Split</text>
+  <text x="430" y="319" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">Group by plate + video + session; unknown isolated</text>
+  <line x1="120" y1="238" x2="300" y2="276" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="325" y1="238" x2="380" y2="276" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="530" y1="238" x2="480" y2="276" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="735" y1="238" x2="560" y2="276" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <rect x="28" y="368" width="240" height="56" rx="10" fill="#2E230F" stroke="#F6BD56" stroke-width="2"/>
+  <text x="148" y="392" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">TRAIN Split</text>
+  <text x="148" y="411" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">+ Synthetic Aug (train only)</text>
+  <rect x="308" y="368" width="240" height="56" rx="10" fill="#2E230F" stroke="#F6BD56" stroke-width="2"/>
+  <text x="428" y="392" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">VAL Split</text>
+  <text x="428" y="411" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">Original pixels only</text>
+  <rect x="588" y="368" width="240" height="56" rx="10" fill="#2E230F" stroke="#F6BD56" stroke-width="2"/>
+  <text x="708" y="392" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">FROZEN TEST Split</text>
+  <text x="708" y="411" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">Aggregate SHA-256 manifest</text>
+  <line x1="320" y1="332" x2="148" y2="368" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="430" y1="332" x2="428" y2="368" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="540" y1="332" x2="708" y2="368" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <rect x="28" y="458" width="240" height="56" rx="10" fill="#2E230F" stroke="#F6BD56" stroke-width="2"/>
+  <text x="148" y="482" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">Train Models [PLANNED]</text>
+  <text x="148" y="501" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">GPU + approved data</text>
+  <rect x="308" y="458" width="240" height="56" rx="10" fill="#0E2920" stroke="#34D399" stroke-width="2"/>
+  <text x="428" y="482" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">Validation Selection</text>
+  <text x="428" y="501" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">Never tune on test</text>
+  <rect x="588" y="458" width="240" height="56" rx="10" fill="#0E2920" stroke="#34D399" stroke-width="2"/>
+  <text x="708" y="482" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">Single Frozen Eval</text>
+  <text x="708" y="501" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">matching.py -&amp;gt; run_eval.py</text>
+  <line x1="148" y1="424" x2="148" y2="458" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="428" y1="424" x2="428" y2="458" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="708" y1="424" x2="708" y2="458" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="268" y1="486" x2="308" y2="486" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="548" y1="486" x2="588" y2="486" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+</svg>

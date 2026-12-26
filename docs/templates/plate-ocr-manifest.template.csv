@@ -1,0 +1,1 @@
+video_id,camera_id,frame_idx,track_id,split,session_id,repass_flag,repass_of_plate_hash,plate_x1,plate_y1,plate_x2,plate_y2,plate_width_px,plate_layout,plate_category,plate_text,readable,confirmed_by,processing_consent,retention_until

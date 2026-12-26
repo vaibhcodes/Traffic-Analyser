@@ -1,0 +1,36 @@
+%% NumberNetra — Diagram C: Training & Evaluation Pipeline
+%% Separate diagram from runtime; shows task-specific labels & leakage-free splits.
+flowchart TD
+    CAP["Authorized Indian Footage<br/>(Excluded: Reference Video)"] --> SAMP["Detector-Independent Frame Sampling<br/>(tools/sample_frames.py)"]
+    SAMP --> GT["Human Ground Truth Labeling<br/>(numbernetra-gt-v1, Blind Review)"]
+
+    GT --> LV["Vehicle Box Labels<br/>(Full-Frame Classes)"]
+    GT --> LP["Plate Box + Layout Labels<br/>(plate_one_line / plate_two_line)"]
+    GT --> LT["Plate Text + Readability Labels<br/>(raw + verified, 0/O & 1/I QA)"]
+    GT --> LE["Continuous Video Track IDs<br/>(first/last frame, bbox, day/night)"]
+
+    LV --> SPLIT["Leakage-Free Union-Find Split<br/>(Group by Plate + Video + Session)"]
+    LP --> SPLIT
+    LT --> SPLIT
+    LE --> SPLIT
+
+    SPLIT --> TR["TRAIN Split<br/>+ Synthetic Aug (Train Only)"]
+    SPLIT --> VAL["VAL Split<br/>(Original Pixels Only)"]
+    SPLIT --> TEST["FROZEN TEST Split<br/>(Aggregate SHA-256 Manifest)"]
+
+    TR --> TRAIN["Train Detectors & OCR<br/>[PLANNED: GPU + Approved Data]"]
+    VAL --> SEL["Select Models, Thresholds & Prep<br/>(Never Tune on Frozen Test)"]
+    TRAIN --> SEL
+    SEL --> ONCE["Single Frozen Test Evaluation<br/>(eval/matching.py -> eval/run_eval.py)"]
+    TEST --> ONCE
+    ONCE --> REP["Measured Report (.json + .md)<br/>P/R/F1, CER, Group CIs, Latency"]
+
+    classDef navy fill:#0B1320,stroke:#43D9D0,stroke-width:2px,color:#F2F4F8;
+    classDef blue fill:#102542,stroke:#549BFF,stroke-width:2px,color:#F2F4F8;
+    classDef amber fill:#332610,stroke:#F6BD56,stroke-width:2px,color:#FDE68A;
+    classDef mint fill:#0F2E24,stroke:#34D399,stroke-width:2px,color:#D1FAE5;
+
+    class CAP,SAMP,GT,SPLIT navy;
+    class LV,LP,LT,LE blue;
+    class TR,VAL,TEST,TRAIN,SEL amber;
+    class ONCE,REP mint;

@@ -49,11 +49,14 @@ def verify_api_token(
     expected = os.environ.get("ANPR_API_TOKEN", "").strip()
     if not expected:
         return
+    if token is not None:
+        raise HTTPException(
+            status_code=401,
+            detail="Unauthorized: URL query tokens are rejected; use Authorization: Bearer header.",
+        )
     provided = ""
     if authorization and authorization.lower().startswith("bearer "):
         provided = authorization[7:].strip()
-    elif token:
-        provided = token.strip()
     if not (provided and hmac.compare_digest(provided, expected)):
         raise HTTPException(status_code=401, detail="Unauthorized: valid ANPR_API_TOKEN required.")
 

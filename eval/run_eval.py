@@ -20,7 +20,7 @@ from typing import Any
 
 from eval.metrics import (
     DetBox,
-    bootstrap_vehicle_cis,
+    bootstrap_group_cis,
     compute_breakdowns,
     compute_detection_metrics,
     compute_end_to_end_metrics,
@@ -48,6 +48,25 @@ def _fmt(val: Any) -> str:
     return str(val)
 
 
+REQUIRED_PRED_FIELDS = ("matched_vehicle_id", "status", "plate_text")
+
+
+def validate_prediction_records(records: list[dict[str, Any]]) -> None:
+    """Fail fast on raw event logs lacking explicit matched_vehicle_id contract."""
+    if not isinstance(records, list):
+        raise TypeError("Predictions file must contain a JSON list of event records.")
+    for i, rec in enumerate(records):
+        if not isinstance(rec, dict):
+            raise TypeError(f"Prediction record #{i} must be a JSON object.")
+        missing = [k for k in REQUIRED_PRED_FIELDS if k not in rec]
+        if missing:
+            raise ValueError(
+                f"Prediction record #{i} missing required field(s) {missing}. "
+                "Run explicit prediction-to-GT matching (`eval/matching.py`) first — "
+                "raw event files using only track_id cannot be scored directly."
+            )
+
+
 def load_gt_csv(path: str | Path) -> list[dict[str, Any]]:
     p = Path(path)
     with open(p, encoding="utf-8", newline="") as f:
@@ -59,10 +78,15 @@ def render_markdown_report(report: dict[str, Any]) -> str:
         f"# Evaluation Report — {report['date']} (`{report['git_sha']}`)",
         "",
         f"- **Split:** `{report['split']}`",
+        f"- **Run ID:** `{report.get('run_id', 'unspecified')}`",
+    ]
+    if report.get("config_tag"):
+        lines.append(f"- **Config tag:** `{report['config_tag']}`")
+    lines.extend([
         "- **Policy:** Do not tune thresholds on `test` videos; use separate `validation` videos.",
         f"- **Hardware:** `{report['hardware'].get('processor')}` | GPU: `{report['hardware'].get('gpu') or 'none'}` | Python `{report['hardware'].get('python')}`",
         "",
-    ]
+    ])
 
     det = report.get("detection")
     lines.append("## 1. Detection (Vehicle & Plate)")
@@ -98,14 +122,17 @@ def render_markdown_report(report: dict[str, Any]) -> str:
     if not e2e:
         lines.append("- Status: **not measured**")
     else:
-        cis = report.get("confidence_intervals_95", {})
+        cis = report.get("confidence_intervals_95") or {}
+        ci_note = f" ({cis['reason']})" if cis.get("reason") else ""
         lines.extend([
             f"- TP: `{e2e['tp']}` | FP: `{e2e['fp']}` | FN: `{e2e['fn']}`",
-            f"- Precision: `{_fmt(e2e['precision'])}` (95% CI: `{_fmt(cis.get('precision'))}`)",
-            f"- Recall: `{_fmt(e2e['recall'])}` (95% CI: `{_fmt(cis.get('recall'))}`)",
-            f"- F1: `{_fmt(e2e['f1'])}` (95% CI: `{_fmt(cis.get('f1'))}`)",
+            f"- Unreadable-vehicle locked FPs: `{e2e.get('unreadable_locked_fp', 0)}`",
+            f"- Precision: `{_fmt(e2e['precision'])}` (95% CI: `{_fmt(cis.get('precision'))}`{ci_note})",
+            f"- Recall: `{_fmt(e2e['recall'])}` (95% CI: `{_fmt(cis.get('recall'))}`{ci_note})",
+            f"- F1: `{_fmt(e2e['f1'])}` (95% CI: `{_fmt(cis.get('f1'))}`{ci_note})",
             f"- REVIEW rate: `{_fmt(e2e['review_rate'])}` (`{e2e['review_count']}/{e2e['total_decisions']}`)",
-            f"- ID switches: `{e2e['id_switches']}`",
+            f"- Track fragmentations: `{e2e.get('track_fragmentations', e2e['id_switches'])}`",
+            "- Temporal ID switches: `not measured`",
         ])
     lines.append("")
 
@@ -130,6 +157,8 @@ def render_markdown_report(report: dict[str, Any]) -> str:
 
 def run_eval(
     split: str = "baseline",
+    run_id: str | None = None,
+    config_tag: str | None = None,
     gt_csv: str | None = None,
     pred_json: str | None = None,
     ocr_json: str | None = None,
@@ -140,11 +169,14 @@ def run_eval(
 ) -> tuple[Path, Path]:
     today = dt.date.today().isoformat()
     sha = _git_sha()
+    uid = run_id or dt.datetime.now(dt.UTC).strftime("%H%M%SZ")
 
     report: dict[str, Any] = {
         "date": today,
         "git_sha": sha,
         "split": split,
+        "run_id": uid,
+        "config_tag": config_tag,
         "hardware": detect_hardware(),
         "detection": None,
         "ocr": None,
@@ -158,10 +190,15 @@ def run_eval(
     if gt_csv and pred_json:
         gt_vehicles = load_gt_csv(gt_csv)
         pred_vehicles = json.loads(Path(pred_json).read_text(encoding="utf-8"))
+        validate_prediction_records(pred_vehicles)
         report["end_to_end"] = compute_end_to_end_metrics(gt_vehicles, pred_vehicles)
         report["breakdowns"] = compute_breakdowns(gt_vehicles, pred_vehicles)
-        report["confidence_intervals_95"] = bootstrap_vehicle_cis(
-            gt_vehicles, pred_vehicles, n_bootstrap=n_bootstrap
+        report["confidence_intervals_95"] = bootstrap_group_cis(
+            gt_vehicles,
+            pred_vehicles,
+            group_key="video_id",
+            min_groups=3,
+            n_bootstrap=n_bootstrap,
         )
     else:
         report["notes"].append(
@@ -190,7 +227,11 @@ def run_eval(
 
     out_path = Path(out_dir)
     out_path.mkdir(parents=True, exist_ok=True)
-    stem = f"{today}_{sha}"
+    parts = [today, sha, split]
+    if config_tag:
+        parts.append(config_tag)
+    parts.append(uid)
+    stem = "_".join(parts)
     json_file = out_path / f"{stem}.json"
     md_file = out_path / f"{stem}.md"
 
@@ -203,6 +244,8 @@ def run_eval(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run Indian ANPR evaluation report")
     parser.add_argument("--split", default="baseline", choices=["val", "test", "baseline"])
+    parser.add_argument("--run-id", default=None, help="Unique run identifier (defaults to UTC timestamp)")
+    parser.add_argument("--config-tag", default=None, help="Short config identifier included in report & filename")
     parser.add_argument("--gt-csv", default=None)
     parser.add_argument("--pred-json", default=None)
     parser.add_argument("--ocr-json", default=None)
@@ -213,6 +256,8 @@ def main() -> None:
     args = parser.parse_args()
     run_eval(
         split=args.split,
+        run_id=args.run_id,
+        config_tag=args.config_tag,
         gt_csv=args.gt_csv,
         pred_json=args.pred_json,
         ocr_json=args.ocr_json,

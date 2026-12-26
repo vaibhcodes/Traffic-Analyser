@@ -89,11 +89,41 @@ class TrackState:
     best_frame_conf: float = 0.0
     voted_text: str = ""
     voted_formatted: str = ""
-    voted_confidence: float = 0.0
+    voted_confidence: float = 0.0  # Heuristic consensus score (NOT measured accuracy)
     plate_category: str = "PRIVATE"
     format_type: str = "UNKNOWN"
+    decision_reason: str = "no_observations"
+    evidence_count: int = 0
     logged: bool = False
     locked_frame: int | None = None
+
+
+def decide_track_status(
+    *,
+    evidence_count: int,
+    is_valid_format: bool,
+    agreement: float,
+    consensus_score: float,
+    min_reads_to_lock: int,
+    lock_confidence: float,
+    min_agreement: float,
+    closing: bool,
+) -> tuple[str, str]:
+    """Single shared status decision for live updates, stale close, EOF & shutdown.
+
+    Closing a track NEVER relaxes thresholds. Returns (status, decision_reason).
+    """
+    if evidence_count <= 0:
+        return ("NO_READ", "no_observations") if closing else ("READING", "no_observations")
+    if not is_valid_format:
+        return ("REVIEW" if closing or evidence_count >= min_reads_to_lock else "READING"), "invalid_format"
+    if evidence_count < min_reads_to_lock:
+        return ("REVIEW" if closing else "READING"), "insufficient_reads"
+    if agreement < min_agreement:
+        return "REVIEW", "low_agreement"
+    if consensus_score < lock_confidence:
+        return "REVIEW", "low_consensus_score"
+    return "LOCKED", "consensus_locked"
 
 
 class MultiFrameVoter:
@@ -103,6 +133,7 @@ class MultiFrameVoter:
         self,
         min_reads_to_lock: int = 3,
         lock_confidence: float = 0.85,
+        min_agreement: float = 0.65,
         min_ocr_confidence: float = 0.35,
         valid_format_bonus: float = 0.15,
         missing_frames_to_close: int = 18,
@@ -117,6 +148,7 @@ class MultiFrameVoter:
     ) -> None:
         self.min_reads_to_lock = min_reads_to_lock
         self.lock_confidence = lock_confidence
+        self.min_agreement = min_agreement
         self.min_ocr_confidence = min_ocr_confidence
         self.valid_format_bonus = valid_format_bonus
         self.missing_frames_to_close = missing_frames_to_close
@@ -205,7 +237,11 @@ class MultiFrameVoter:
         if st.status == "LOCKED" and not is_better_crop:
             return st
 
-        # Minimum frame spacing gate between counted reads (bypassed for clearly better post-lock crop)
+        # Repeated frames NEVER count as independent support
+        if st.last_counted_frame is not None and frame_idx == st.last_counted_frame:
+            return st
+
+        # Minimum frame spacing gate between counted reads (bypassed ONLY for a strictly newer, clearly better post-lock crop)
         if (
             st.last_counted_frame is not None
             and (frame_idx - st.last_counted_frame) < self.min_frame_gap
@@ -302,24 +338,48 @@ class MultiFrameVoter:
         st.voted_formatted = final_val.formatted
         st.voted_confidence = combined_conf
         st.format_type = final_val.format_type
+        st.evidence_count = len(st.observations)
 
-        # Invalid Indian plate text must NEVER become LOCKED -> status REVIEW
-        if not final_val.is_valid:
-            if closing or len(st.observations) >= self.min_reads_to_lock:
-                st.status = "REVIEW"
-            else:
-                st.status = "READING"
-            return
-
-        if closing or (
-            len(st.observations) >= self.min_reads_to_lock
-            and (combined_conf >= self.lock_confidence or len(st.observations) >= self.min_reads_to_lock + 2)
-        ):
-            st.status = "LOCKED"
+        # Single shared decision function — NO threshold relaxation on close & NO extra-read bypass
+        new_status, reason = decide_track_status(
+            evidence_count=st.evidence_count,
+            is_valid_format=final_val.is_valid,
+            agreement=agreement,
+            consensus_score=combined_conf,
+            min_reads_to_lock=self.min_reads_to_lock,
+            lock_confidence=self.lock_confidence,
+            min_agreement=self.min_agreement,
+            closing=closing,
+        )
+        st.status = new_status
+        st.decision_reason = reason
+        if new_status == "LOCKED":
             st.locked_frame = st.locked_frame or frame_idx
+        elif st.locked_frame is not None and new_status != "LOCKED":
+            # Demoted after stronger conflicting evidence — clear stale lock frame
+            st.locked_frame = None
+
+    def _close_track(self, st: TrackState, frame_idx: int) -> None:
+        if st.observations:
+            self._recompute_vote(st, frame_idx, closing=True)
+        else:
+            status, reason = decide_track_status(
+                evidence_count=0,
+                is_valid_format=False,
+                agreement=0.0,
+                consensus_score=0.0,
+                min_reads_to_lock=self.min_reads_to_lock,
+                lock_confidence=self.lock_confidence,
+                min_agreement=self.min_agreement,
+                closing=True,
+            )
+            st.status = status
+            st.decision_reason = reason
+            st.evidence_count = 0
+        st.logged = True
 
     def finalize_stale_tracks(self, frame_idx: int) -> list[TrackState]:
-        """Finalize and REMOVE closed tracks from memory."""
+        """Finalize stale tracks via the shared decision function and remove from memory."""
         closed: list[TrackState] = []
         to_remove: list[int] = []
 
@@ -335,24 +395,22 @@ class MultiFrameVoter:
             if not st.ever_in_zone:
                 continue
 
-            if st.observations:
-                self._recompute_vote(st, frame_idx, closing=True)
-            elif st.voted_text:
-                val = validate_and_correct_indian_plate(
-                    st.voted_text,
-                    require_four_digits=self.require_four_digits,
-                    max_edits=self.max_edits,
-                )
-                st.status = "LOCKED" if val.is_valid else "REVIEW"
-            else:
-                st.status = "NO_READ"
-
-            st.logged = True
+            self._close_track(st, frame_idx)
             closed.append(st)
 
         for tid in to_remove:
             self.tracks.pop(tid, None)
 
+        return closed
+
+    def finalize_all_tracks(self, frame_idx: int) -> list[TrackState]:
+        """Finalize all remaining in-zone tracks (EOF / controlled shutdown) via shared rules."""
+        closed: list[TrackState] = []
+        for st in list(self.tracks.values()):
+            if not st.logged and st.ever_in_zone:
+                self._close_track(st, frame_idx)
+                closed.append(st)
+        self.tracks.clear()
         return closed
 
     def active_in_zone_count(self, frame_idx: int, active_window: int = 3) -> int:

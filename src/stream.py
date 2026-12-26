@@ -44,6 +44,7 @@ class ResilientVideoCapture:
         max_backoff: float = 15.0,
         drop_stale_grabs: int = 2,
         sleep_fn: Callable[[float], None] = time.sleep,
+        clock_fn: Callable[[], float] = time.perf_counter,
     ) -> None:
         self.source = int(source) if isinstance(source, str) and source.isdigit() else source
         self.is_live = is_live_source(self.source)
@@ -52,8 +53,16 @@ class ResilientVideoCapture:
         self.max_backoff = max_backoff
         self.drop_stale_grabs = drop_stale_grabs
         self._sleep = sleep_fn
+        self._clock = clock_fn
+        self._start_wall = self._clock()
         self.cap = self._open()
         self.fps = float(self.cap.get(cv2.CAP_PROP_FPS) or 30.0)
+        self.width = int(self.cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
+        self.height = int(self.cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
+        self.dropped_frames = 0
+        self.reconnect_count = 0
+        self.last_timestamp_sec = 0.0
+        self._frame_count = 0
 
     def _open(self) -> cv2.VideoCapture:
         cap = cv2.VideoCapture(self.source)
@@ -64,16 +73,34 @@ class ResilientVideoCapture:
             cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
         return cap
 
+    def _update_timestamp(self) -> None:
+        self._frame_count += 1
+        if self.is_live:
+            self.last_timestamp_sec = max(0.0, self._clock() - self._start_wall)
+            return
+        pos_msec = float(self.cap.get(cv2.CAP_PROP_POS_MSEC) or 0.0)
+        pts_sec = pos_msec / 1000.0
+        if pts_sec > 0.0 and pts_sec >= self.last_timestamp_sec:
+            self.last_timestamp_sec = pts_sec
+        else:
+            step = 1.0 / max(self.fps, 1.0)
+            self.last_timestamp_sec = round(self._frame_count * step, 6)
+
     def read(self) -> tuple[bool, np.ndarray | None]:
         if self.is_live:
             # Drop buffered old frames before retrieving latest live frame
             for _ in range(max(0, self.drop_stale_grabs)):
-                self.cap.grab()
+                if self.cap.grab():
+                    self.dropped_frames += 1
             ok, frame = self.cap.read()
             if ok:
+                self._update_timestamp()
                 return True, frame
             return self._reconnect_and_read()
-        return self.cap.read()
+        ok, frame = self.cap.read()
+        if ok:
+            self._update_timestamp()
+        return ok, frame
 
     def _reconnect_and_read(self) -> tuple[bool, np.ndarray | None]:
         self.cap.release()
@@ -95,6 +122,8 @@ class ResilientVideoCapture:
                 self.cap = self._open()
                 ok, frame = self.cap.read()
                 if ok:
+                    self.reconnect_count += 1
+                    self._update_timestamp()
                     return True, frame
             except RuntimeError as exc:
                 logger.warning("Reconnect attempt %d failed: %s", attempt + 1, exc)

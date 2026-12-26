@@ -1,0 +1,31 @@
+%% NumberNetra — Diagram B: Unified Track Decision Flow (decide_track_status)
+%% Format-valid text is NEVER a shortcut to LOCKED; all close paths share one function.
+flowchart TD
+    IN["Track Observation Event<br/>(Live Update / Stale Close / EOF)"] --> HASOBS{"Any usable<br/>observations?"}
+    HASOBS -- "No" --> NOREAD["NO_READ<br/>(reason: no_observations)"]
+    HASOBS -- "Yes" --> GATE["Quality Gate & Frame Gap<br/>width, sharpness, det_conf, distinct frame"]
+    GATE --> FMT{"Indian format valid<br/>(<=2 edits, raw kept)?"}
+    FMT -- "No" --> REVIEW_FMT["REVIEW<br/>(reason: invalid_indian_format)"]
+    FMT -- "Yes" --> EVID{"Distinct evidence<br/>>= min_reads_to_lock?"}
+    EVID -- "No" --> REVIEW_CNT["REVIEW<br/>(reason: insufficient_evidence)"]
+    EVID -- "Yes" --> AGREE{"Agreement >= min_agreement<br/>AND score >= lock_confidence?"}
+    AGREE -- "No" --> REVIEW_WEAK["REVIEW<br/>(reason: weak_or_conflicting)"]
+    AGREE -- "Yes" --> LOCKED["LOCKED<br/>(reason: consensus_met)"]
+
+    CLOSE["Track Close / EOF Flush<br/>(finalize_stale_tracks / finalize_all_tracks)"] --> SAME["Same decide_track_status()<br/>NO threshold relaxation on close"]
+    SAME --> ONE["Exactly One Final Event<br/>Per Eligible In-Zone Track"]
+    NOREAD --> ONE
+    REVIEW_FMT --> ONE
+    REVIEW_CNT --> ONE
+    REVIEW_WEAK --> ONE
+    LOCKED --> ONE
+
+    classDef navy fill:#0B1320,stroke:#43D9D0,stroke-width:2px,color:#F2F4F8;
+    classDef mint fill:#0F2E24,stroke:#34D399,stroke-width:2px,color:#D1FAE5;
+    classDef amber fill:#332610,stroke:#F6BD56,stroke-width:2px,color:#FDE68A;
+    classDef coral fill:#3A1420,stroke:#FB7185,stroke-width:2px,color:#FFE4E6;
+
+    class IN,HASOBS,GATE,FMT,EVID,AGREE,CLOSE,SAME,ONE navy;
+    class LOCKED mint;
+    class REVIEW_FMT,REVIEW_CNT,REVIEW_WEAK amber;
+    class NOREAD coral;

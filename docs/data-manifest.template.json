@@ -1,0 +1,58 @@
+{
+  "schema": "numbernetra-data-manifest-v1",
+  "generated_at": "YYYY-MM-DD",
+  "policy": {
+    "allow_nc_licenses": false,
+    "allow_nd_licenses": false,
+    "require_explicit_approval_before_download": true
+  },
+  "artifacts": [
+    {
+      "id": "uvh26_dataset_v1",
+      "kind": "dataset",
+      "publisher": "AIM @ IISc",
+      "url": "https://huggingface.co/datasets/iisc-aim/UVH-26",
+      "version_or_revision": "UVH-26-v1.0 (verify exact HF commit SHA before download)",
+      "label_schema": [
+        "Hatchback",
+        "Sedan",
+        "SUV",
+        "MUV",
+        "Bus",
+        "Truck",
+        "Three-wheeler",
+        "Two-wheeler",
+        "LCV",
+        "Mini-bus",
+        "Tempo-traveller",
+        "Bicycle",
+        "Van",
+        "Other"
+      ],
+      "capabilities": {
+        "vehicle_boxes": true,
+        "plate_boxes": false,
+        "plate_text": false,
+        "plate_layout": false,
+        "persistent_track_ids": false
+      },
+      "geography": "Bengaluru, India",
+      "camera_view": "fixed overhead CCTV (1080p)",
+      "split_policy": "single HF split 'all'; local split by camera/time required",
+      "license_spdx": "CC-BY-4.0 (verify against HF Apache-2.0 metadata before download)",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "restrictions": "Verify CC BY 4.0 vs Apache-2.0 conflict and privacy obligations for identifiable plates/faces.",
+      "citation": "Sharma et al., arXiv:2511.02563 (2025), IISc",
+      "size_bytes": null,
+      "checksum_sha256": "not received",
+      "approval_status": "pending",
+      "uses": {
+        "training": "pending",
+        "private_evaluation": "pending",
+        "example_frame_display": "pending",
+        "weight_redistribution": "pending",
+        "public_video_publication": "pending"
+      }
+    }
+  ]
+}

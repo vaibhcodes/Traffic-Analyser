@@ -59,12 +59,102 @@ INDIAN_CLASS_NAME_MAP: dict[str, str] = {
     "bicycle": "CYCLE",
     "cycle": "CYCLE",
     "other": "OTHER",
+    "others": "OTHER",
 }
 
 PLATE_CLASS_NAMES: dict[int, str] = {
     0: "plate_one_line",
     1: "plate_two_line",
 }
+
+COCO_DEFAULT_VEHICLE_IDS: tuple[int, ...] = (2, 3, 5, 7)
+
+
+def resolve_vehicle_class_ids(
+    model_names: dict[int, str] | list[str] | tuple[str, ...],
+    requested_ids: list[int] | None,
+) -> list[int]:
+    """Resolve active vehicle class IDs from actual model metadata (supports 0- & 1-based).
+
+    Prevents the COCO filter [2, 3, 5, 7] from silently filtering out Indian/UVH-26 classes.
+    """
+    if isinstance(model_names, (list, tuple)):
+        names_map = {i: str(v) for i, v in enumerate(model_names)}
+    elif isinstance(model_names, dict):
+        names_map = {int(k): str(v) for k, v in model_names.items()}
+    else:
+        names_map = {}
+
+    if not names_map:
+        raise ValueError("Vehicle model is missing class metadata (`model.names`).")
+
+    mapped_vehicle_ids = [
+        cid for cid, raw in sorted(names_map.items())
+        if raw.strip().lower() in INDIAN_CLASS_NAME_MAP
+    ]
+    if not mapped_vehicle_ids:
+        raise ValueError("No recognized vehicle classes found in model metadata (`model.names`).")
+
+    if requested_ids is None:
+        return mapped_vehicle_ids
+
+    # Guard against accidentally applying COCO [2, 3, 5, 7] to a UVH-26 / non-COCO checkpoint
+    req_set = {int(i) for i in requested_ids}
+    if req_set == set(COCO_DEFAULT_VEHICLE_IDS):
+        lower_names = {v.strip().lower() for v in names_map.values()}
+        if "three-wheeler" in lower_names or "hatchback" in lower_names or "tempo-traveller" in lower_names:
+            raise ValueError(
+                "Refusing to apply COCO vehicle_classes [2, 3, 5, 7] to a UVH-26/Indian model! "
+                "Set `models.vehicle_classes: null` in config.yaml to keep all model vehicle classes."
+            )
+
+    missing = [cid for cid in req_set if cid not in names_map]
+    if missing:
+        raise ValueError(f"Requested vehicle_classes IDs {missing} missing from model metadata.")
+    return sorted(req_set)
+
+
+def remap_letterbox_box(
+    box: tuple[float, float, float, float],
+    *,
+    orig_hw: tuple[int, int],
+    net_hw: tuple[int, int],
+) -> tuple[float, float, float, float]:
+    """Remap a bounding box from letterboxed/padded network coordinates back to original pixels."""
+    oh, ow = orig_hw
+    nh, nw = net_hw
+    scale = min(nw / float(ow), nh / float(oh))
+    pad_x = (nw - ow * scale) / 2.0
+    pad_y = (nh - oh * scale) / 2.0
+    x1, y1, x2, y2 = box
+    ox1 = max(0.0, min(float(ow), (x1 - pad_x) / scale))
+    oy1 = max(0.0, min(float(oh), (y1 - pad_y) / scale))
+    ox2 = max(0.0, min(float(ow), (x2 - pad_x) / scale))
+    oy2 = max(0.0, min(float(oh), (y2 - pad_y) / scale))
+    return ox1, oy1, ox2, oy2
+
+
+def _box_iou_int(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> float:
+    ix1, iy1 = max(a[0], b[0]), max(a[1], b[1])
+    ix2, iy2 = min(a[2], b[2]), min(a[3], b[3])
+    inter = max(0, ix2 - ix1) * max(0, iy2 - iy1)
+    if inter <= 0:
+        return 0.0
+    area_a = max(0, a[2] - a[0]) * max(0, a[3] - a[1])
+    area_b = max(0, b[2] - b[0]) * max(0, b[3] - b[1])
+    union = area_a + area_b - inter
+    return inter / float(union) if union > 0 else 0.0
+
+
+def _dedupe_plates_nms(plates: list[PlateDetection], iou_thresh: float) -> list[PlateDetection]:
+    """Suppress duplicate detections of the same physical plate across overlapping crops."""
+    ordered = sorted(plates, key=lambda p: p.conf, reverse=True)
+    kept: list[PlateDetection] = []
+    for p in ordered:
+        if any(_box_iou_int(p.bbox, k.bbox) >= iou_thresh for k in kept):
+            continue
+        kept.append(p)
+    return kept
 
 
 def map_vehicle_label(cls_name: str | None, cls_id: int) -> str:
@@ -114,15 +204,16 @@ def assign_plates_to_vehicles(
     plates: list[PlateDetection],
     vehicles: list[VehicleDetection],
     min_containment: float = 0.50,
+    nms_iou_thresh: float = 0.55,
 ) -> dict[int, PlateDetection]:
     """Globally assign each plate box to AT MOST ONE vehicle (strict 1-to-1).
 
-    Prioritizes highest plate-in-vehicle containment, then plate confidence.
-    Guarantees no single plate box is ever assigned to two different vehicles,
-    and each vehicle receives at most its best plate box.
+    Deduplicates overlapping crop detections via NMS first, then prioritizes highest
+    plate-in-vehicle containment and confidence so no plate box is duplicated.
     """
+    unique_plates = _dedupe_plates_nms(plates, nms_iou_thresh) if plates else []
     pairs: list[tuple[float, float, int, int]] = []
-    for p_idx, plate in enumerate(plates):
+    for p_idx, plate in enumerate(unique_plates):
         for v_idx, veh in enumerate(vehicles):
             cont = _plate_vehicle_containment(plate.bbox, veh.bbox)
             if cont >= min_containment:
@@ -138,7 +229,7 @@ def assign_plates_to_vehicles(
             continue
         used_plates.add(p_idx)
         used_vehicles.add(v_idx)
-        assigned[vehicles[v_idx].track_id] = plates[p_idx]
+        assigned[vehicles[v_idx].track_id] = unique_plates[p_idx]
 
     return assigned
 
@@ -179,6 +270,9 @@ class VehicleAndPlateDetector:
 
         logger.info("Loading vehicle detector: %s", vehicle_model_path)
         self.vehicle_model = YOLO(vehicle_model_path)
+        names = getattr(self.vehicle_model, "names", None)
+        if isinstance(names, (dict, list, tuple)):
+            self.vehicle_classes = resolve_vehicle_class_ids(names, self.vehicle_classes)
 
         self.plate_model = None
         if plate_model_path and Path(plate_model_path).exists():

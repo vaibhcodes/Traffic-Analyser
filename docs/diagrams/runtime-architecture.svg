@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1036 476" width="1036" height="476" role="img" aria-labelledby="t d">
+  <title id="t">NumberNetra — Runtime Architecture (Diagram A)</title>
+  <desc id="d">Separates private SQLite/FastAPI path from redacted composited OpenCV video export.</desc>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#43D9D0"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1036" height="476" rx="12" fill="#0B1320" stroke="#253650" stroke-width="2"/>
+  <text x="28" y="34" fill="#43D9D0" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="700">NumberNetra — Runtime Architecture (Diagram A)</text>
+  <text x="28" y="54" fill="#9BB0C9" font-family="Segoe UI, Arial, sans-serif" font-size="11">Separates private SQLite/FastAPI path from redacted composited OpenCV video export.</text>
+  <rect x="28" y="84" width="175" height="58" rx="10" fill="#111E33" stroke="#43D9D0" stroke-width="2"/>
+  <text x="115" y="109" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">Authorized Video</text>
+  <text x="115" y="128" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">PTS / Wall Clock</text>
+  <rect x="228" y="84" width="185" height="58" rx="10" fill="#111E33" stroke="#549BFF" stroke-width="2"/>
+  <text x="320" y="109" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">Vehicle + BoT-SORT</text>
+  <text x="320" y="128" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">src/detector.py</text>
+  <rect x="438" y="84" width="170" height="58" rx="10" fill="#111E33" stroke="#43D9D0" stroke-width="2"/>
+  <text x="523" y="109" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">Monitoring Zone</text>
+  <text x="523" y="128" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">config.yaml</text>
+  <rect x="633" y="84" width="180" height="58" rx="10" fill="#111E33" stroke="#549BFF" stroke-width="2"/>
+  <text x="723" y="109" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">Plate Detector (2-cls)</text>
+  <text x="723" y="128" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">1-line / 2-line</text>
+  <rect x="838" y="84" width="170" height="58" rx="10" fill="#111E33" stroke="#43D9D0" stroke-width="2"/>
+  <text x="923" y="109" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">1-to-1 Assignment</text>
+  <text x="923" y="128" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">NMS Dedup</text>
+  <line x1="203" y1="113" x2="228" y2="113" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="413" y1="113" x2="438" y2="113" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="608" y1="113" x2="633" y2="113" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="813" y1="113" x2="838" y2="113" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <rect x="228" y="178" width="185" height="58" rx="10" fill="#111E33" stroke="#43D9D0" stroke-width="2"/>
+  <text x="320" y="203" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">Layout Preprocessing</text>
+  <text x="320" y="222" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">Defaults OFF; 2-line split</text>
+  <rect x="458" y="178" width="185" height="58" rx="10" fill="#111E33" stroke="#549BFF" stroke-width="2"/>
+  <text x="550" y="203" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">OCR Engine (Fail-Fast)</text>
+  <text x="550" y="222" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">PP-OCRv5 Mobile</text>
+  <rect x="688" y="178" width="200" height="58" rx="10" fill="#111E33" stroke="#34D399" stroke-width="2"/>
+  <text x="788" y="203" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">Track Voting</text>
+  <text x="788" y="222" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">Shared decide_track_status()</text>
+  <line x1="923" y1="142" x2="923" y2="160" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="923" y1="160" x2="320" y2="160" stroke="#43D9D0" stroke-width="2"/>
+  <line x1="320" y1="160" x2="320" y2="178" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="413" y1="207" x2="458" y2="207" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="643" y1="207" x2="688" y2="207" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <rect x="28" y="274" width="465" height="175" rx="10" fill="#0E1A2B" stroke="#549BFF" stroke-dasharray="6,4" stroke-width="1.5"/>
+  <text x="44" y="296" fill="#549BFF" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700">PRIVATE LOCAL PATH (SQLite / FastAPI — Gitignored)</text>
+  <rect x="48" y="312" width="195" height="54" rx="10" fill="#111E33" stroke="#549BFF" stroke-width="2"/>
+  <text x="145" y="335" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">SQLite EventStore</text>
+  <text x="145" y="354" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">WAL + run_id + retention</text>
+  <rect x="273" y="312" width="195" height="54" rx="10" fill="#111E33" stroke="#549BFF" stroke-width="2"/>
+  <text x="370" y="335" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">FastAPI (127.0.0.1)</text>
+  <text x="370" y="354" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">Bearer Header Only</text>
+  <rect x="48" y="380" width="195" height="54" rx="10" fill="#111E33" stroke="#549BFF" stroke-width="2"/>
+  <text x="145" y="403" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">Geometry Sidecar</text>
+  <text x="145" y="422" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">eval/matching.py</text>
+  <rect x="273" y="380" width="195" height="54" rx="10" fill="#111E33" stroke="#549BFF" stroke-width="2"/>
+  <text x="370" y="403" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">Pass-A Private Trace</text>
+  <text x="370" y="422" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">SHA-256 Bound</text>
+  <line x1="243" y1="339" x2="273" y2="339" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <rect x="520" y="274" width="488" height="175" rx="10" fill="#1E170A" stroke="#F6BD56" stroke-dasharray="6,4" stroke-width="1.5"/>
+  <text x="536" y="296" fill="#F6BD56" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700">PRIVATE-TO-PUBLIC BOUNDARY &amp; OPENCV VIDEO PATH</text>
+  <rect x="540" y="312" width="205" height="54" rx="10" fill="#2A2010" stroke="#F6BD56" stroke-width="2"/>
+  <text x="642" y="335" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">Auth &amp;amp; Whole-Frame Mask</text>
+  <text x="642" y="354" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">src/public_export.py</text>
+  <rect x="775" y="312" width="210" height="54" rx="10" fill="#2A2010" stroke="#F6BD56" stroke-width="2"/>
+  <text x="880" y="335" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">Opaque IDs &amp;amp; States</text>
+  <text x="880" y="354" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">LOCKED_MASKED</text>
+  <rect x="540" y="380" width="205" height="54" rx="10" fill="#0E2920" stroke="#34D399" stroke-width="2"/>
+  <text x="642" y="403" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">1920x1080 Dashboard</text>
+  <text x="642" y="422" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">src/dashboard.py</text>
+  <rect x="775" y="380" width="210" height="54" rx="10" fill="#0E2920" stroke="#34D399" stroke-width="2"/>
+  <text x="880" y="403" text-anchor="middle" fill="#F2F4F8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">Public MP4 [PLANNED]</text>
+  <text x="880" y="422" text-anchor="middle" fill="#B8C4D4" font-family="Segoe UI, Arial, sans-serif" font-size="11">H.264 / ffmpeg</text>
+  <line x1="745" y1="339" x2="775" y2="339" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="880" y1="366" x2="880" y2="374" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="745" y1="407" x2="775" y2="407" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="720" y1="236" x2="145" y2="312" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="788" y1="236" x2="370" y2="380" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="468" y1="407" x2="540" y2="339" stroke="#43D9D0" stroke-width="2" marker-end="url(#arr)"/>
+</svg>

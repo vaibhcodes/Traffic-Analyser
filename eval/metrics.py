@@ -94,6 +94,7 @@ class DetBox:
     bbox: tuple[float, float, float, float]  # x1, y1, x2, y2
     label: str = "plate"
     conf: float = 1.0
+    video_id: str = "default"
 
 
 def box_iou(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> float:
@@ -119,22 +120,23 @@ def _average_precision_at_iou(
     if n_gt == 0:
         return None, 0, len(pred_boxes), 0
 
-    gt_by_frame: dict[int, list[DetBox]] = defaultdict(list)
+    gt_by_frame: dict[tuple[str, int], list[DetBox]] = defaultdict(list)
     for g in gt_boxes:
-        gt_by_frame[g.frame_idx].append(g)
+        gt_by_frame[(g.video_id, g.frame_idx)].append(g)
 
-    matched: dict[int, list[bool]] = {f: [False] * len(gs) for f, gs in gt_by_frame.items()}
+    matched: dict[tuple[str, int], list[bool]] = {k: [False] * len(gs) for k, gs in gt_by_frame.items()}
     preds_sorted = sorted(pred_boxes, key=lambda p: p.conf, reverse=True)
 
     tps = np.zeros(len(preds_sorted), dtype=np.float64)
     fps = np.zeros(len(preds_sorted), dtype=np.float64)
 
     for idx, pred in enumerate(preds_sorted):
-        candidates = gt_by_frame.get(pred.frame_idx, [])
+        fkey = (pred.video_id, pred.frame_idx)
+        candidates = gt_by_frame.get(fkey, [])
         best_iou = 0.0
         best_j = -1
         for j, gt in enumerate(candidates):
-            if matched[pred.frame_idx][j]:
+            if matched[fkey][j]:
                 continue
             iou = box_iou(pred.bbox, gt.bbox)
             if iou > best_iou:
@@ -142,7 +144,7 @@ def _average_precision_at_iou(
                 best_j = j
         if best_j >= 0 and best_iou >= iou_thresh:
             tps[idx] = 1.0
-            matched[pred.frame_idx][best_j] = True
+            matched[fkey][best_j] = True
         else:
             fps[idx] = 1.0
 
@@ -301,7 +303,15 @@ def compute_end_to_end_metrics(
       matched_vehicle_id (or None if unmatched), status ('LOCKED'|'REVIEW'|'NO_READ'),
       plate_text, optional: track_id
     """
-    gt_by_id = {str(g["vehicle_id"]): g for g in gt_vehicles}
+    gt_by_id: dict[str, dict[str, Any]] = {}
+    for g in gt_vehicles:
+        gid = str(g["vehicle_id"])
+        if gid in gt_by_id:
+            raise ValueError(
+                f"Duplicate vehicle_id '{gid}' in ground truth; namespace IDs by video_id "
+                "before scoring."
+            )
+        gt_by_id[gid] = g
     preds_by_gt: dict[str, list[dict[str, Any]]] = defaultdict(list)
     unmatched_preds: list[dict[str, Any]] = []
 
@@ -312,14 +322,15 @@ def compute_end_to_end_metrics(
         else:
             unmatched_preds.append(p)
 
-    tp = fp = fn = review_count = id_switches = 0
+    tp = fp = fn = review_count = track_fragmentations = unreadable_locked_fp = 0
     total_decisions = len(pred_vehicles)
 
-    # Track ID switches: multiple distinct track_ids matched to the same GT vehicle
-    for vid, matched_list in preds_by_gt.items():
+    # Track fragmentations: multiple distinct track_ids matched to the same GT vehicle
+    # (temporal ID switches require frame-level associations and are reported separately)
+    for matched_list in preds_by_gt.values():
         tids = {m.get("track_id") for m in matched_list if m.get("track_id") is not None}
         if len(tids) > 1:
-            id_switches += len(tids) - 1
+            track_fragmentations += len(tids) - 1
 
     # Count unmatched predictions
     for p in unmatched_preds:
@@ -329,7 +340,7 @@ def compute_end_to_end_metrics(
         elif status == "REVIEW":
             review_count += 1
 
-    # Evaluate each GT vehicle
+    # Evaluate each GT vehicle — STRICT: at most ONE TP per readable vehicle!
     for vid, gt in gt_by_id.items():
         readable = str(gt.get("readable", "yes")).strip().lower() in ("yes", "true", "1")
         true_plate = clean_plate_text(str(gt.get("plate_text", "")))
@@ -342,10 +353,14 @@ def compute_end_to_end_metrics(
             if status == "REVIEW":
                 review_count += 1
             elif status == "LOCKED":
-                if readable and pred_plate == true_plate:
+                if not readable:
+                    fp += 1
+                    unreadable_locked_fp += 1
+                elif pred_plate == true_plate and not has_correct_lock:
                     has_correct_lock = True
                     tp += 1
                 else:
+                    # Wrong lock OR duplicate lock on an already-credited vehicle -> FP
                     fp += 1
 
         if readable and not has_correct_lock:
@@ -356,12 +371,14 @@ def compute_end_to_end_metrics(
         "tp": tp,
         "fp": fp,
         "fn": fn,
+        "unreadable_locked_fp": unreadable_locked_fp,
         "precision": precision,
         "recall": recall,
         "f1": f1,
         "review_count": review_count,
         "review_rate": _safe_div(review_count, total_decisions),
-        "id_switches": id_switches,
+        "track_fragmentations": track_fragmentations,
+        "id_switches": track_fragmentations,  # alias retained for backward compat; prefer track_fragmentations
         "total_gt_vehicles": len(gt_by_id),
         "total_decisions": total_decisions,
     }
@@ -372,7 +389,15 @@ def compute_breakdowns(
     pred_vehicles: list[dict[str, Any]],
 ) -> dict[str, dict[str, Any]]:
     """Break end-to-end metrics down by day/night, one/two line, and plate width."""
-    gt_by_id = {str(g["vehicle_id"]): g for g in gt_vehicles}
+    gt_by_id: dict[str, dict[str, Any]] = {}
+    for g in gt_vehicles:
+        gid = str(g["vehicle_id"])
+        if gid in gt_by_id:
+            raise ValueError(
+                f"Duplicate vehicle_id '{gid}' in ground truth; namespace IDs by video_id "
+                "before scoring."
+            )
+        gt_by_id[gid] = g
     dimensions: dict[str, Callable[[dict[str, Any]], str]] = {
         "day_or_night": lambda g: str(g.get("day_or_night", "unknown")).lower(),
         "one_or_two_line": lambda g: str(g.get("one_or_two_line", "unknown")).lower(),
@@ -399,6 +424,81 @@ def compute_breakdowns(
 # ---------------------------------------------------------------------------
 # 4. Bootstrap 95% Confidence Intervals (resampling vehicles)
 # ---------------------------------------------------------------------------
+def bootstrap_group_cis(
+    gt_vehicles: list[dict[str, Any]],
+    pred_vehicles: list[dict[str, Any]],
+    *,
+    group_key: str = "video_id",
+    min_groups: int = 3,
+    n_bootstrap: int = 1000,
+    seed: int = 42,
+    alpha: float = 0.05,
+) -> dict[str, Any]:
+    """Bootstrap 95% CIs by resampling independent videos/sessions WITH unmatched predictions."""
+    gt_groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    pred_groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for g in gt_vehicles:
+        gt_groups[str(g.get(group_key, "default"))].append(g)
+    for p in pred_vehicles:
+        pred_groups[str(p.get(group_key, "default"))].append(p)
+
+    all_groups = sorted(set(gt_groups) | set(pred_groups))
+    if len(all_groups) < min_groups:
+        return {
+            "precision": None,
+            "recall": None,
+            "f1": None,
+            "n_groups": len(all_groups),
+            "reason": "insufficient_independent_groups",
+        }
+
+    rng = random.Random(seed)
+    p_vals: list[float] = []
+    r_vals: list[float] = []
+    f1_vals: list[float] = []
+
+    for _ in range(n_bootstrap):
+        sample_gt: list[dict[str, Any]] = []
+        sample_preds: list[dict[str, Any]] = []
+        for idx in range(len(all_groups)):
+            gid = all_groups[rng.randrange(len(all_groups))]
+            id_map: dict[str, str] = {}
+            for g in gt_groups.get(gid, []):
+                orig = str(g["vehicle_id"])
+                synth = f"{orig}__g{idx}"
+                id_map[orig] = synth
+                gc = dict(g)
+                gc["vehicle_id"] = synth
+                sample_gt.append(gc)
+            for p in pred_groups.get(gid, []):
+                pc = dict(p)
+                mid = pc.get("matched_vehicle_id")
+                pc["matched_vehicle_id"] = id_map.get(str(mid)) if mid is not None else None
+                sample_preds.append(pc)
+        m = compute_end_to_end_metrics(sample_gt, sample_preds)
+        if m["precision"] is not None:
+            p_vals.append(m["precision"])
+        if m["recall"] is not None:
+            r_vals.append(m["recall"])
+        if m["f1"] is not None:
+            f1_vals.append(m["f1"])
+
+    def _ci(vals: list[float]) -> tuple[float, float] | None:
+        if not vals:
+            return None
+        lo = float(np.percentile(vals, 100.0 * (alpha / 2.0)))
+        hi = float(np.percentile(vals, 100.0 * (1.0 - alpha / 2.0)))
+        return (round(lo, 4), round(hi, 4))
+
+    return {
+        "precision": _ci(p_vals),
+        "recall": _ci(r_vals),
+        "f1": _ci(f1_vals),
+        "n_groups": len(all_groups),
+        "reason": None,
+    }
+
+
 def bootstrap_vehicle_cis(
     gt_vehicles: list[dict[str, Any]],
     pred_vehicles: list[dict[str, Any]],

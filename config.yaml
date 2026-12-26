@@ -53,11 +53,13 @@ preprocessing:
 voting:
   min_reads_to_lock: 3
   lock_confidence: 0.85
+  min_agreement: 0.65
   min_ocr_confidence: 0.35
   valid_format_bonus: 0.15
   missing_frames_to_close: 18
   max_history_per_track: 25
   max_ocr_crops_per_track: 5
+  hard_max_ocr_calls_per_track: 8
   min_plate_width: 48
   min_sharpness: 0.0
   min_detector_conf: 0.30
